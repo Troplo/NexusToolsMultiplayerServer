@@ -73,7 +73,7 @@ namespace DSFServices.Services
                 return Error(0);
 
             var scores = sessionInformation.Scores ?? new List<PlayerSessionScore>();
-            QLog.WriteLine(1, $"[Leaderboards] Session '{sessionInformation.SessionId}' finished with {scores.Count} scores.");
+            QLog.WriteLine(1, $"[Leaderboards] Session '{sessionInformation.SessionId}' missionType={sessionInformation.MissionType} finished with {scores.Count} scores.");
 
             var player = Context.Client.PlayerInfo;
             if (player != null && player.GameData().ScoringSession is { } start && start.Id == sessionInformation.SessionId &&
@@ -82,13 +82,21 @@ namespace DSFServices.Services
                 var own = scores.FirstOrDefault(s => new Guid(s.PlayerId.Bytes) == profileId);
                 if (own != null && own.NotorietyDelta is >= -800 and <= 800 && own.InitialNotoriety >= 0)
                 {
-                    int points = (int)Math.Clamp((long)own.InitialNotoriety + own.NotorietyDelta, 0, int.MaxValue);
-                    using var db = DBHelper.GetDbContext();
-                    db.Users.Where(u => u.Id == player.PID && u.Guid == profileId && u.NotorietyPoints == own.InitialNotoriety)
-                        .ExecuteUpdate(update => update.SetProperty(u => u.NotorietyPoints, points));
+                    try
+                    {
+                        using var db = DBHelper.GetDbContext();
+                        LeaderboardStore.RecordScore(db, player.PID, profileId, sessionInformation, own);
+                        player.GameData().ScoringSession = null;
+                    }
+                    catch (Exception ex)
+                    {
+                        // The game waits for the result notification even if persistence fails.
+                        QLog.WriteLine(1, $"[Leaderboards] Could not save session '{start.Id}' for PID {player.PID}: {ex.Message}");
+                    }
                 }
-                player.GameData().ScoringSession = null;
+                else QLog.WriteLine(1, $"[Leaderboards] Missing or invalid local score for PID {player.PID}.");
             }
+            else QLog.WriteLine(1, $"[Leaderboards] No matching scoring start or participant for PID {player?.PID}.");
 
             var results = scores.Select(score => new
             {

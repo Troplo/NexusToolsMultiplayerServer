@@ -51,7 +51,7 @@ namespace Alcatraz.GameServices.Controllers.v20260526
 				return ApiErrorHelper.CreateErrorResult(HttpContext, TNTMPErrorCode.SERVER_Unauthorized, "Session expired.", (int)HttpStatusCode.Unauthorized);
 			}
 			
-			int update = _userService.UpdateNotoriety(user.Guid, request.points, request.delta, request.sid, request.gm);
+			int update = _userService.UpdateNotoriety(user.Guid, request.points, request.delta, request.sid, request.gm, request.missionId, request.requestId);
 
 			var response = new NotorietySyncResponse()
 			{

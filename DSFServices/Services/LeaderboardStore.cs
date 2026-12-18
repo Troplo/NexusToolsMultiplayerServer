@@ -1,6 +1,7 @@
 using Alcatraz.Context;
 using Alcatraz.Context.Entities;
 using DSFServices.DDL.Models.Leaderboard;
+using DSFServices.DDL.Models;
 using Microsoft.EntityFrameworkCore;
 using QNetZ.DDL;
 using System;
@@ -26,6 +27,84 @@ public static class LeaderboardStore
         return new Guid(bytes);
     }
 
+    private const string Hacking = "Stat_Player_Notoriety_Hacking";
+    private const string Tailing = "Stat_Player_Notoriety_Tailing";
+
+    private const string Racing = "Stat_Player_Notoriety_Races";
+    private const string Decryption = "Stat_Player_Notoriety_Decryption";
+    private const string Companion = "Stat_CompanionVersus_Notoriety";
+    private const uint TowerDefense = 0xC449701A;
+
+    public static int SyncNotoriety(MainDbContext db, Guid profile, int points, int clientDelta,
+        uint sessionId, GameMode mode, uint missionId, Guid requestId)
+    {
+        var account = db.Users.Where(u => u.Guid == profile);
+        var player = account.Select(u => new { u.Id, u.NotorietyPoints }).Single();
+        // Older clients send the absolute difference, including for losses.
+        long delta = (long)points - player.NotorietyPoints;
+        if (points < 0 || delta == 0 || Math.Abs(delta) > 800 || Math.Abs(delta) != clientDelta)
+            return player.NotorietyPoints;
+
+        var board = mode switch
+        {
+            GameMode.MPRace => Racing,
+            GameMode.MPDecryption => Decryption,
+            GameMode.SinglePlayer or GameMode.Console when missionId == TowerDefense => Companion,
+            _ => null
+        };
+        using var transaction = db.Database.BeginTransaction();
+        if (board != null)
+        {
+            var key = (requestId == Guid.Empty ? Guid.NewGuid() : requestId).ToString("N");
+            if (db.LeaderboardSamples.Any(s => s.PlayerId == player.Id && s.EventKey == key))
+                return player.NotorietyPoints;
+            db.LeaderboardSamples.Add(new LeaderboardSample
+            {
+                PlayerId = player.Id, EventKey = key, Board = board,
+                RecordedAt = DateTime.UtcNow, Value = (int)delta
+            });
+        }
+        if (account.Where(u => u.NotorietyPoints == player.NotorietyPoints)
+            .ExecuteUpdate(update => update.SetProperty(u => u.NotorietyPoints, points)) == 0)
+            return account.Select(u => u.NotorietyPoints).Single();
+        db.SaveChanges();
+        transaction.Commit();
+        if (board != null)
+            QNetZ.QLog.WriteLine(1, $"[Leaderboards] {board} PID={player.Id} session={sessionId} delta={delta}");
+        return points;
+    }
+
+    public static void RecordScore(MainDbContext db, uint playerId, Guid profile, PlayerSessionInformation session,
+        PlayerSessionScore score)
+    {
+        var board = session.MissionType switch
+        {
+            3 => Hacking,
+            4 => Tailing,
+            _ => null
+        };
+        using var transaction = db.Database.BeginTransaction();
+        var account = db.Users.Where(u => u.Id == playerId && u.Guid == profile);
+        if (!account.Any()) return;
+        if (board != null)
+        {
+            var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"scoring|{session.SessionId}")));
+            if (db.LeaderboardSamples.Any(s => s.PlayerId == playerId && s.EventKey == key)) return;
+            db.LeaderboardSamples.Add(new LeaderboardSample
+            {
+                PlayerId = playerId, EventKey = key, Board = board,
+                RecordedAt = DateTime.UtcNow, Value = score.NotorietyDelta
+            });
+            db.SaveChanges();
+        }
+
+        // The separate notoriety sync may have already applied this result.
+        int points = (int)Math.Clamp((long)score.InitialNotoriety + score.NotorietyDelta, 0, int.MaxValue);
+        account.Where(u => u.NotorietyPoints == score.InitialNotoriety)
+            .ExecuteUpdate(update => update.SetProperty(u => u.NotorietyPoints, points));
+        transaction.Commit();
+    }
+
     private enum Policy
     {
         Total,
@@ -36,11 +115,11 @@ public static class LeaderboardStore
     private record Stat(string Operand, Policy Policy, string Context = null);
     private static readonly Dictionary<string, Stat> Stats = new(StringComparer.Ordinal)
     {
-        ["Stat_Player_Notoriety_Decryption"] = new("Player_Notoriety_Decryption", Policy.Total),
-        ["Stat_Player_Notoriety_Hacking"] = new("Player_Notoriety_Hacking", Policy.Total),
-        ["Stat_Player_Notoriety_Tailing"] = new("Player_Notoriety_Tailing", Policy.Total),
-        ["Stat_Player_Notoriety_Races"] = new("Player_Notoriety_Races", Policy.Total),
-        ["Stat_CompanionVersus_Notoriety"] = new("CompanionVersus_Notoriety", Policy.Total),
+        [Decryption] = new("Player_Notoriety_Decryption", Policy.Total),
+        [Hacking] = new("Player_Notoriety_Hacking", Policy.Total),
+        [Tailing] = new("Player_Notoriety_Tailing", Policy.Total),
+        [Racing] = new("Player_Notoriety_Races", Policy.Total),
+        [Companion] = new("CompanionVersus_Notoriety", Policy.Total),
         ["Stat_Combat_Kill_Enemies"] = new("Combat_Kill_Enemies", Policy.Total),
         ["Stat_Combat_Kill_EnemyAI"] = new("Combat_Kill_EnemyAI", Policy.Total),
         ["Stat_Combat_Kill_EnemyPlayer"] = new("Combat_Kill_EnemyPlayer", Policy.Total),
@@ -85,6 +164,7 @@ public static class LeaderboardStore
             string name = Field(item, "type");
             if (name == null) continue;
             if (name.StartsWith("custom.", StringComparison.Ordinal)) name = name[7..];
+            if (name is Hacking or Tailing or Racing or Decryption or Companion) continue;
             if (!Stats.TryGetValue(name, out var stat) || !item.TryGetProperty("obj", out var obj)) continue;
             var raw = Field(obj, stat.Operand) ?? Field(obj, "value") ?? Field(obj, "Value");
             if (!int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out int value)) continue;

@@ -37,9 +37,9 @@ public class PlayerSessionInformation
 {
     public string SessionId { get; set; }
     public List<qUUID> Participants { get; set; }
-    public uint Unk1 { get; set; }
-    public uint Unk2 { get; set; }
-    public byte Unk3 { get; set; }
-    public uint Unk4 { get; set; }
+    public uint EndReason { get; set; }
+    public uint Completion { get; set; }
+    public byte LocalHasBounty { get; set; }
+    public uint MissionType { get; set; }
     public List<PlayerSessionScore> Scores { get; set; }
 }

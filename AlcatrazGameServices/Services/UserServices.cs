@@ -32,7 +32,7 @@ namespace Alcatraz.GameServices.Services
 
 		public IEnumerable<Claim> GetUserClaims(UserModel user);
 		string GenerateJwtToken(UserModel userModel);
-		public int UpdateNotoriety(Guid userId, int points, int clientDelta, uint gameSessionId, int gamemode);
+		public int UpdateNotoriety(Guid userId, int points, int clientDelta, uint gameSessionId, int gamemode, uint missionId = 0, Guid requestId = default);
 		public MarketplaceTokenResponse CreateMarketplaceJwt(Guid userId);
 	}
 
@@ -342,33 +342,10 @@ namespace Alcatraz.GameServices.Services
 			};
 		}
 
-		public int UpdateNotoriety(Guid userId, int points, int clientDelta, uint gameSessionId, int gamemode)
+		public int UpdateNotoriety(Guid userId, int points, int clientDelta, uint gameSessionId, int gamemode, uint missionId = 0, Guid requestId = default)
 		{
-			var user = GetByIdInternal(userId);
-			int currentPoints = user.NotorietyPoints;
-			int realDelta = Int32.Abs(points - currentPoints);
-			bool update = true;
-			if (realDelta != clientDelta)
-			{
-				update = false;
-			}
-			if(realDelta > 800 || realDelta < -800)
-			{
-				update = false;
-			}
-
-			// if (gamemode == 0 || gamemode == 8 || gamemode == 7 || gamemode == 6)
-			// {
-				// update = false;
-			// }
-
-			if (update)
-			{ 
-				user.NotorietyPoints = points;
-				_dbContext.SaveChanges();
-			}
-
-			return user.NotorietyPoints;
+			return DSFServices.Services.LeaderboardStore.SyncNotoriety(_dbContext, userId, points,
+				clientDelta, gameSessionId, (DSFServices.DDL.Models.GameMode)gamemode, missionId, requestId);
 		}
 
 		public MarketplaceTokenResponse CreateMarketplaceJwt(Guid userId)
