@@ -4,7 +4,10 @@ using System.Linq;
 using System.Threading.Tasks;
 using Alcatraz.Context;
 using Alcatraz.GameServices.Services;
-using RDVServices;
+using DSFServices.Services;
+using Microsoft.EntityFrameworkCore;
+using System.Text.Json;
+using Alcatraz.DTO.Models;
 
 namespace Alcatraz.GameServices.Controllers.Ubiservices.V1
 {
@@ -24,18 +27,17 @@ namespace Alcatraz.GameServices.Controllers.Ubiservices.V1
         [HttpGet("")]
         public async Task<IActionResult> GetProfile([FromQuery] string profileId)
         {
-            var user = DBHelper.GetUserByGuid(profileId);
-            if(user == null) return NotFound(new
-            {
-                error = "Profile not found"
-            });
+            if (!Guid.TryParse(profileId, out var guid)) return BadRequest();
+            var user = await dbContext.Users.Where(u => u.Guid == guid)
+                .Select(u => new { u.PlayerNickName }).SingleOrDefaultAsync();
+            if (user == null) return NotFound(new { error = "Profile not found" });
             return Ok(new
             {
                 profiles = new[]
                 {
                     new
                     {
-                        profileId = profileId,
+                        profileId,
                         userId = profileId,
                         platformType = "uplay",
                         idOnPlatform = profileId,
@@ -282,8 +284,26 @@ namespace Alcatraz.GameServices.Controllers.Ubiservices.V1
         }
         
         [HttpPost("{id}/events")]
-        public IActionResult IngestEvents()
+        public async Task<IActionResult> IngestEvents(Guid id, [FromBody] JsonElement body)
         {
+            // The native client sends Ubi_v1 t=<ticket>. Never trust the profile
+            // or rdvpid embedded in a tracking event as proof of identity.
+            uint? playerId = null;
+            if (HttpContext.Items["User"] is UserModel account && account.Guid == id)
+                playerId = account.Id;
+            else
+            {
+                var header = Request.Headers.Authorization.ToString();
+                int prefix = header.IndexOf("t=", StringComparison.Ordinal);
+                if (prefix >= 0)
+                {
+                    string ticket = header[(prefix + 2)..].Trim();
+                    playerId = await dbContext.SessionTokens.Where(t => t.Id == ticket && t.User.Guid == id)
+                        .Select(t => (uint?)t.UserId).SingleOrDefaultAsync();
+                }
+            }
+            if (!playerId.HasValue) return Unauthorized();
+            await LeaderboardStore.RecordEvents(dbContext, playerId.Value, body);
             return Ok(new { success = true });
         }
     }

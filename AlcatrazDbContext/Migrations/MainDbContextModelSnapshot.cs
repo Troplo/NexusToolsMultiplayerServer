@@ -19,6 +19,33 @@ namespace Alcatraz.Context.Migrations
                 .HasAnnotation("ProductVersion", "8.0.1")
                 .HasAnnotation("Relational:MaxIdentifierLength", 64);
 
+            modelBuilder.Entity("Alcatraz.Context.Entities.LeaderboardSample", b =>
+                {
+                    b.Property<uint>("PlayerId")
+                        .HasColumnType("int unsigned");
+
+                    b.Property<string>("EventKey")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<string>("Board")
+                        .IsRequired()
+                        .HasMaxLength(96)
+                        .HasColumnType("varchar(96)");
+
+                    b.Property<DateTime>("RecordedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<int>("Value")
+                        .HasColumnType("int");
+
+                    b.HasKey("PlayerId", "EventKey");
+
+                    b.HasIndex("Board", "RecordedAt", "PlayerId");
+
+                    b.ToTable("LeaderboardSamples");
+                });
+
             modelBuilder.Entity("Alcatraz.Context.Entities.LoginPin", b =>
                 {
                     b.Property<string>("Pin")
@@ -174,6 +201,15 @@ namespace Alcatraz.Context.Migrations
                     b.HasIndex("User2Id");
 
                     b.ToTable("UserRelationships");
+                });
+
+            modelBuilder.Entity("Alcatraz.Context.Entities.LeaderboardSample", b =>
+                {
+                    b.HasOne("Alcatraz.Context.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("PlayerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Alcatraz.Context.Entities.LoginPin", b =>

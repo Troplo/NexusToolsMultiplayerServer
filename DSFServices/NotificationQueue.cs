@@ -39,8 +39,15 @@ namespace DSFServices
 			}
 		}
 
+		public static bool Cancel(NotificationEvent notification)
+		{
+			lock (_sync)
+				return queued.RemoveAll(entry => entry.data == notification) != 0;
+		}
+
 		public static void Update(QPacketHandlerPRUDP handler)
 		{
+			Services.MatchMakingManager.ExpireMatches();
 			lock (_sync)
 			{
 				for (int i = 0; i < queued.Count; i++)

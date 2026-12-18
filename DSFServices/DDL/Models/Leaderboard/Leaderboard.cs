@@ -13,7 +13,7 @@ public class LeaderboardEntry
 {
     public uint Rank { get; set; }
     public qUUID PID { get; set; }
-    public uint Score { get; set; }
+    public int Score { get; set; }
 }
 
 public class LeaderboardOverviewResult

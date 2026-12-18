@@ -167,9 +167,6 @@ namespace QNetZ
 					responseData = new byte[] { 0x00, 0x00, 0x00, 0x00 }; // empty list
 					break;
 			
-				case "LeaderboardsProtocol::GetLeaderboardOverviewWithEstimatedUserPositionAndDefaultSorting_V2":
-					break; // empty success
-			
 			// 	// -- Session / Matchmaking --
 			// 	case "GameSessionProtocol::RegisterURLs_V1":
 			// 		HandleRegisterURLs_V1(client, qrv);
@@ -199,8 +196,6 @@ namespace QNetZ
 			// 	case "GameSessionProtocol::AbandonSession_V1":
 			// 		break; // empty success
 			//
-				case "LeaderboardsProtocol::GetLeaderboardOverviewWithDefaultSorting_V2":
-					break; // empty success
 			
 				default:
 					// QLog.WriteLine(1, $"[QRV] Unhandled method: {qrv.MethodName}");

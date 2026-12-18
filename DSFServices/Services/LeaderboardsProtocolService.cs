@@ -1,3 +1,6 @@
+using System;
+using Microsoft.EntityFrameworkCore;
+using RDVServices;
 using DSFServices.DDL.Models;
 using Newtonsoft.Json;
 using System.Linq;
@@ -13,40 +16,52 @@ namespace DSFServices.Services
     [RMCService(RMCProtocolId.NexusOnly, Name = "LeaderboardsProtocol")]
     public class LeaderboardsService : RMCServiceBase
     {
+        private RMCResult GetOverview(string statName, uint scope, int? estimate, List<qUUID> userIds)
+        {
+            using var db = DBHelper.GetDbContext();
+            var overview = LeaderboardStore.Overview(db, Context.Client.PlayerInfo.PID, statName, scope, estimate, userIds);
+            QLog.WriteLine(1, $"[Leaderboards] {statName} scope={scope}, players={overview.TotalPlayers}, requested={userIds.Count}");
+            return Result(overview);
+        }
+
         [RMCMethod(0, Name = "GetLeaderboardOverviewWithEstimatedUserPositionAndDefaultSorting_V2")]
         public RMCResult GetLeaderboardOverviewWithEstimatedUserPositionAndDefaultSorting_V2(
-            string statName,
-            uint unk1,
-            uint unk2,
-            List<qUUID> userIds)
+            string statName, uint scope, int estimate, List<qUUID> userIds) =>
+            GetOverview(statName, scope, estimate, userIds);
+
+        [RMCMethod(3, Name = "GetLeaderboardOverviewWithDefaultSorting_V2")]
+        public RMCResult GetLeaderboardOverviewWithDefaultSorting_V2(string statName, uint scope, List<qUUID> userIds) =>
+            GetOverview(statName, scope, null, userIds);
+
+        [RMCMethod(4, Name = "GetLeaderboardOverviewWithEstimatedUserPositionAndDefaultSorting_V1")]
+        public RMCResult GetLeaderboardOverviewWithEstimatedUserPositionAndDefaultSorting_V1(
+            string statName, uint scope, int estimate, List<qUUID> userIds) =>
+            GetOverview(statName, scope, estimate, userIds);
+
+        [RMCMethod(5, Name = "GetLeaderboardOverviewWithDefaultSorting_V1")]
+        public RMCResult GetLeaderboardOverviewWithDefaultSorting_V1(string statName, uint scope, List<qUUID> userIds) =>
+            GetOverview(statName, scope, null, userIds);
+
+        [RMCMethod(6, Name = "GetNotorietyForPlayer_V1")]
+        public RMCResult GetNotorietyForPlayer_V1(qUUID profileId)
         {
-            QLog.WriteLine(1, $"Received GetLeaderboardOverviewWithEstimatedUserPositionAndDefaultSorting_V2 request for stat '{statName}' with {userIds.Count} user IDs.");
-            var result = new LeaderboardOverviewResult
+            using var db = DBHelper.GetDbContext();
+            var guid = new Guid(profileId.Bytes);
+            var score = db.Users.Where(u => u.Guid == guid).Select(u => (int?)u.NotorietyPoints).SingleOrDefault();
+            return Result(new LeaderboardEntry
             {
-                TopEntries = new List<LeaderboardEntry>(),
-                EstimatedUserPosition = new LeaderboardEntry { Rank = 0, PID = new qUUID(), Score = 0 },
-                UserPositions = new List<LeaderboardEntry>(),
-                TotalPlayers = 0
-            };
-
-            // For now, return mock data for the requested users so the client doesn't freeze or crash.
-            uint dummyRank = 1000;
-            foreach (var id in userIds)
-            {
-                result.UserPositions.Add(new LeaderboardEntry
-                {
-                    Rank = dummyRank++,
-                    PID = id,
-                    Score = 1500
-                });
-            }
-
-            return Result(result);
+                Rank = score.HasValue ? (uint)db.Users.Count(u => u.NotorietyPoints > score.Value) : uint.MaxValue,
+                PID = profileId,
+                Score = score ?? 0
+            });
         }
 
         [RMCMethod(1, Name = "ScoringSessionStart_V1")]
         public RMCResult ScoringSessionStart_V1(string sessionId, List<qUUID> participants)
         {
+            var player = Context.Client.PlayerInfo;
+            if (player != null && !string.IsNullOrEmpty(sessionId))
+                player.GameData().ScoringSession = (sessionId, participants.Select(p => new Guid(p.Bytes)).ToHashSet());
             QLog.WriteLine(1, $"[Leaderboards] ScoringSessionStart_V1 called for session '{sessionId}' with {participants.Count} participants.");
             return Error(0);
         }
@@ -59,6 +74,21 @@ namespace DSFServices.Services
 
             var scores = sessionInformation.Scores ?? new List<PlayerSessionScore>();
             QLog.WriteLine(1, $"[Leaderboards] Session '{sessionInformation.SessionId}' finished with {scores.Count} scores.");
+
+            var player = Context.Client.PlayerInfo;
+            if (player != null && player.GameData().ScoringSession is { } start && start.Id == sessionInformation.SessionId &&
+                Guid.TryParse(player.AccountId, out var profileId) && start.Participants.Contains(profileId))
+            {
+                var own = scores.FirstOrDefault(s => new Guid(s.PlayerId.Bytes) == profileId);
+                if (own != null && own.NotorietyDelta is >= -800 and <= 800 && own.InitialNotoriety >= 0)
+                {
+                    int points = (int)Math.Clamp((long)own.InitialNotoriety + own.NotorietyDelta, 0, int.MaxValue);
+                    using var db = DBHelper.GetDbContext();
+                    db.Users.Where(u => u.Id == player.PID && u.Guid == profileId && u.NotorietyPoints == own.InitialNotoriety)
+                        .ExecuteUpdate(update => update.SetProperty(u => u.NotorietyPoints, points));
+                }
+                player.GameData().ScoringSession = null;
+            }
 
             var results = scores.Select(score => new
             {

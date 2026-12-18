@@ -28,7 +28,6 @@ namespace DSFServices.Services
 			QLog.WriteLine(1, "GameSessionService.CreateSession called with typeID=" + gameSession.m_typeID);
 			var plInfo = Context.Client.PlayerInfo;
 			var newSession = new GameSessionData();
-			GameSessions.SessionList.Add(newSession);
 
 			newSession.Id = newSession.GenerateId();
 			newSession.HostPID = plInfo.PID;
@@ -66,7 +65,7 @@ namespace DSFServices.Services
 					QLog.WriteLine(1, $"Session attribute {i}: ID={attr.ID} Value={attr.Value}");
 			}
 			
-			newSession.Attributes[(uint)GameSessionAttributeType.TNT_DirectJoinCode] = newSession.Id;
+			MatchMakingManager.RegisterSession(Context.Client, newSession);
 			
 			var result = new GameSessionKey();
 			result.m_sessionID = newSession.Id;
@@ -219,7 +218,7 @@ namespace DSFServices.Services
 					}
 				}
 
-				GameSessions.UpdateSessionParticipation(playerInfo, null, false);
+				MatchMakingManager.RemoveParticipant(session, myPlayerId);
 			}
 			else
 			{
@@ -315,6 +314,13 @@ namespace DSFServices.Services
 		[RMCMethod(8, "AddParticipants_V1")]
 		public RMCResult AddParticipants(GameSessionKey gameSessionKey, IEnumerable<qUUID> publicParticipantIDs, IEnumerable<qUUID> privateParticipantIDs)
 		{
+			// Serialize the first guest join with cancellation and expiry.
+			lock (MatchMakingManager.SessionLock)
+				return AddParticipantsLocked(gameSessionKey, publicParticipantIDs, privateParticipantIDs);
+		}
+
+		private RMCResult AddParticipantsLocked(GameSessionKey gameSessionKey, IEnumerable<qUUID> publicParticipantIDs, IEnumerable<qUUID> privateParticipantIDs)
+		{
 			var session = GameSessions.SessionList.FirstOrDefault(x => x.IsMatchingKey(gameSessionKey));
 			QLog.WriteLine(1, $"AddParticipants_V1: KeySid={gameSessionKey.m_sessionID}, KeyType={gameSessionKey.m_typeID} player={Context.Client.PlayerInfo?.Name} publicCount={publicParticipantIDs?.Count() ?? 0} privateCount={privateParticipantIDs?.Count() ?? 0}");
 			for(int i = 0; i < publicParticipantIDs?.Count(); i++)
@@ -361,11 +367,7 @@ namespace DSFServices.Services
 				session.Attributes[(uint)GameSessionAttributeType.FilledPublicSlots] = (uint)session.PublicParticipants.Count;
 				session.Attributes[(uint)GameSessionAttributeType.FilledPrivateSlots] = (uint)session.Participants.Count;
 
-				var hostPlayerInfo = NetworkPlayers.GetPlayerInfoByPID(session.HostPID);
-				if (hostPlayerInfo != null)
-				{
-					MatchMakingManager.OnHostCreatedSession(hostPlayerInfo.Client, session.Id);
-				}
+				MatchMakingManager.ParticipantsChanged(session);
 			}
 			else
 			{
@@ -382,48 +384,8 @@ namespace DSFServices.Services
 
 			if (session != null)
 			{
-				// TODO: send
-				//{
-				//  "notification": {
-				//	"m_pidSource": 25447,	// ???
-				//	"m_uiType": 7004,		// GameSessionEvent
-				//	"m_uiParam1": 539625,	// participantID
-				//	"m_uiParam2": 27,		// gameSessionKey.m_sessionID
-				//	"m_strParam": "",
-				//	"m_uiParam3": 1			// gameSessionKey.m_typeID
-				//  }
-				//}
-
 				foreach (var pid in participantIDs)
-				{
-					var player = NetworkPlayers.GetPlayerInfoByPID(pid);
-					if (player != null)
-					{
-						GameSessions.UpdateSessionParticipation(player, null, false);
-					}
-					else if (GameSessions.RemovePlayerFromSession(session, pid))
-					{
-						QLog.WriteLine(1, $"RemoveParticipants - Auto-deleted session {session.Id}");
-						GameSessions.SessionList.Remove(session);
-					}
-				}
-
-				foreach (var pid in participantIDs)
-				{
-					var player = NetworkPlayers.GetPlayerInfoByPID(pid);
-					if (player != null)
-					{
-						GameSessions.UpdateSessionParticipation(player, null, false);
-					}
-					else if (GameSessions.RemovePlayerFromSession(session, pid))
-					{
-						QLog.WriteLine(1, $"RemoveParticipants - Auto-deleted session {session.Id}");
-						GameSessions.SessionList.Remove(session);
-					}
-				}
-
-				session.Attributes[(uint)GameSessionAttributeType.FilledPublicSlots] = (uint)session.PublicParticipants.Count;
-				session.Attributes[(uint)GameSessionAttributeType.FilledPrivateSlots] = (uint)session.Participants.Count;
+					MatchMakingManager.RemoveParticipant(session, pid);
 			}
 			else
 			{

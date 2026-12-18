@@ -227,7 +227,7 @@ namespace Alcatraz.GameServices.Controllers.Ubiservices.V1
                         new { name = "wdogs_pc_lnch_a_ws", friendlyName = "wdogs_pc_lnch_a_ws", url = QConfiguration.Instance.RdvConnectionUrl },
                         new { name = "ws_wdogs_companion_lnch_a", friendlyName = "ws_wdogs_comp_master", url = "https://127.0.0.1/WDOGS_COMPANION_LNCH_A" },
                         new { name = "ws_wdogs_pc_lnch_a_keys", friendlyName = "keys_ws", url = "https://127.0.0.1/WDOGS_PC_LNCH_A" },
-                        new { name = "WDOGS_PC_LNCH_A", friendlyName = "WDOGS_PC_LNCH_A", url = QConfiguration.Instance.RdvConnectionUrl }
+                        new { name = "WDOGS_PC_LNCH_A", friendlyName = "WDOGS_PC_LNCH_A", url = QConfiguration.Instance.RdvConnectionUrl },
                         new { name = "WDOGS_PS4_LNCH_A_DLC", friendlyName = "main_dlc", url = QConfiguration.Instance.RdvConnectionUrl },
                         new { name = "WDOGS_PS4_LNCH_A_MASTER", friendlyName = "watch_dogs_final_1", url = QConfiguration.Instance.RdvConnectionUrl },
                         new { name = "WDOGS_PS4_LNCH_A_PATCH_1", friendlyName = "watch_dogs_final_2", url = QConfiguration.Instance.RdvConnectionUrl },
@@ -292,6 +292,9 @@ namespace Alcatraz.GameServices.Controllers.Ubiservices.V1
                             new { name = "Stat_Player_Notoriety_Races", value = true },
                             new { name = "Stat_Player_Notoriety_Tailing", value = true },
                             new { name = "Stat_Player_UGC_Time", value = true },
+                            new { name = "Stat_Player_UGC_TotalIncome", value = true },
+                            new { name = "Stat_Player_UGC_Earnings", value = true },
+                            new { name = "Stat_Player_UGC_Winnings", value = true },
                             new { name = "Stat_User_PC_Specs", value = true },
                             new { name = "Tag_AI_Hacking", value = true },
                             new { name = "Tag_AI_Hacking_Profiled", value = true },

@@ -1,11 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.Serialization;
 using Newtonsoft.Json;
 using DSFServices.DDL.Models;
 using QNetZ;
-using QNetZ.Connection;
 using QNetZ.DDL;
 using RDVServices;
 
@@ -36,7 +34,14 @@ namespace DSFServices.Services
 		public int hack_defense { get; set; }
 	}
 
-	public class PendingMatch
+	internal enum MatchStage
+	{
+		Testing,
+		CreatingHost,
+		Offering
+	}
+
+	internal class PendingMatch
 	{
 		public MatchResultData MatchResult { get; set; }
 		public MatchResultData HostMatchResult { get; set; }
@@ -44,13 +49,18 @@ namespace DSFServices.Services
 		public QClient HostClient { get; set; }
 		public uint QosId { get; set; }
 		public bool IsImplicitHost { get; set; }
+		public bool IsInvasion { get; set; }
+		public GameSessionData Session { get; set; }
+		public MatchStage Stage { get; set; }
+		public NotificationEvent Notification { get; set; }
+		public long Deadline { get; set; }
 	}
 
 	public static class MatchMakingManager
 	{
-		public static List<MatchMakingRequest> MatchmakingQueue = new List<MatchMakingRequest>();
-		public static List<PendingMatch> PendingMatches = new List<PendingMatch>();
-		private static object _matchmakingLock = new object();
+		private static readonly List<MatchMakingRequest> MatchmakingQueue = new List<MatchMakingRequest>();
+		private static readonly List<PendingMatch> PendingMatches = new List<PendingMatch>();
+		internal static readonly object SessionLock = new object();
 		
 		private static ulong CombineHighLow(uint high, uint low)
 		{
@@ -60,7 +70,7 @@ namespace DSFServices.Services
 		
 		public static void CheckMatches()
 		{
-			lock (_matchmakingLock)
+			lock (SessionLock)
 			{
 				var queue = MatchmakingQueue.ToList();
 				QLog.WriteLine(1, $"Matchmaking: Checking for matches. Queue size: {queue.Count}");
@@ -74,7 +84,8 @@ namespace DSFServices.Services
 					{
 						// session.GameMode = GameMode.Freeroam;
 						QLog.WriteLine(1, "Matchmaking queue" + p1.PID + " " + session.HostPID + " " + p1.Data.game_mode + " " + session.GameMode);
-						if (session.HostPID == p1.PID) continue;
+						if (session.HostPID == p1.PID || PendingMatches.Any(m => m.IsInvasion &&
+							m.Session.HostPID == session.HostPID)) continue;
 
 						int sessionGameMode = -1;
 						if (session.Attributes.TryGetValue((uint)GameSessionAttributeType.GameMode, out uint gmVal))
@@ -86,7 +97,6 @@ namespace DSFServices.Services
 							sessionGameMode = (int)session.GameMode;
 						}
 
-						uint value = 0;
 					
 // #if DEBUG
 						// bool tntPrecheck = true;
@@ -129,23 +139,28 @@ namespace DSFServices.Services
 								out uint advertisePublicly) && advertisePublicly == 1;
 
 						if (!tntPrecheck) continue;
-						
+						if (isSessionInvasionMatch && session.AllParticipants.Any(pid => pid != session.HostPID)) continue;
+
 						if (((isSessionExactMatch && isPublic) || isSessionInvasionMatch))
 						{
 							var hostInfo = NetworkPlayers.GetPlayerInfoByPID(session.HostPID);
 							if (hostInfo != null && hostInfo.PlayerURLs.Count > 0)
 							{
-								var hostRequest = queue.FirstOrDefault(x => x.PID == session.HostPID);
+								var hostRequest = MatchmakingQueue.FirstOrDefault(x => x.PID == session.HostPID);
+								if (isSessionInvasionMatch && hostRequest != null && hostRequest.Data.game_mode != (int)GameMode.SinglePlayer)
+									continue;
 								var dummyHost = new MatchMakingRequest()
 								{
 									PID = session.HostPID,
 									Client = hostInfo.Client,
-									Data = p1.Data,
+									Data = hostRequest?.Data ?? p1.Data,
 									RequestId = hostRequest != null ? hostRequest.RequestId : new Random().Next(999999)
 								};
 
 								DoMatch(dummyHost, p1, session, hostInfo, NetworkPlayers.GetPlayerInfoByPID(p1.PID), isSessionInvasionMatch);
 								MatchmakingQueue.Remove(p1);
+								if (isSessionInvasionMatch && hostRequest != null)
+									MatchmakingQueue.Remove(hostRequest);
 								joinedExisting = true;
 								break;
 							}
@@ -156,7 +171,7 @@ namespace DSFServices.Services
 
 					foreach (var p2 in queue)
 					{
-						if (p1 == p2) continue;
+						if (p1.PID == p2.PID) continue;
 						if (!MatchmakingQueue.Contains(p2)) continue;
 
 						QLog.WriteLine(1, "Matchmaking queue" + p1.PID + " " + p2.PID + " " + p1.Data.game_mode + " " + p2.Data.game_mode);
@@ -191,6 +206,9 @@ namespace DSFServices.Services
 
 						if (isExactMatch || isInvasionMatch)
 						{
+							if (isInvasionMatch && GameSessions.SessionList.Any(s =>
+								s.HostPID == (p1.Data.game_mode == 0 ? p1.PID : p2.PID) &&
+								s.AllParticipants.Any(pid => pid != s.HostPID))) continue;
 							var p1Session = GameSessions.SessionList.FirstOrDefault(x => x.HostPID == p1.PID);
 							var p1Info = NetworkPlayers.GetPlayerInfoByPID(p1.PID);
 							var p2Session = GameSessions.SessionList.FirstOrDefault(x => x.HostPID == p2.PID);
@@ -244,28 +262,16 @@ namespace DSFServices.Services
 
 			bool isImplicitHost = isInvasionMatch || hostSession == null;
 
-			if (hostSession == null)
+			// Reserve an ID without advertising a placeholder session. WD1 compares
+			// the proposed session ID with the live session ID when leaving.
+			if (isImplicitHost)
 			{
-				hostSession = new GameSessionData();
-				hostSession.Id = hostSession.GenerateId();
-				hostSession.HostPID = host.PID;
-				hostSession.TypeID = 1;
-				hostSession.GameMode = (GameMode)host.Data.game_mode;
-
-				hostSession.Attributes[(uint)GameSessionAttributeType.PublicSlots] = 8;
-				hostSession.Attributes[(uint)GameSessionAttributeType.PrivateSlots] = 8;
-				hostSession.Attributes[(uint)GameSessionAttributeType.FilledPublicSlots] = 1;
-				hostSession.Attributes[(uint)GameSessionAttributeType.FilledPrivateSlots] = 0;
-				hostSession.Attributes[(uint)GameSessionAttributeType.GameMode] = (uint)hostSession.GameMode; // MM_SESSION_GAME_MODE
-				
-				hostSession.PublicParticipants.Add(host.PID);
-
-				GameSessions.SessionList.Add(hostSession);
-				QLog.WriteLine(1, $"Matchmaking: Implicitly created session {hostSession.Id} for Host PID {host.PID}");
-			}
-			else
-			{
-				hostSession.GameMode = (GameMode)host.Data.game_mode;
+				hostSession = new GameSessionData { HostPID = host.PID, TypeID = 1 };
+				do
+				{
+					hostSession.Id = hostSession.GenerateId();
+				} while (hostSession.Id == 0 || GameSessions.SessionList.Any(s => s.Id == hostSession.Id)
+					|| PendingMatches.Any(m => m.Session.Id == hostSession.Id));
 			}
 
 			var qosResult = new
@@ -285,7 +291,7 @@ namespace DSFServices.Services
 				host_request_id = (uint)host.RequestId,
 				assignation_id = (uint)host.RequestId,
 				sub_mission_id = host.Data.sub_mission_id,
-				session_id = hostSession?.Id.ToString() ?? "0",
+				session_id = hostSession.Id.ToString(),
 				host_profile_id = DBHelper.GetUserByPID(host.PID).Guid.ToString(),
 				notoriety = host.Data.notoriety,
 				role = guest.Data.game_mode == (int)GameMode.MPTailing ? 2 : 1,
@@ -302,7 +308,7 @@ namespace DSFServices.Services
 				host_request_id = (uint)host.RequestId,
 				assignation_id = (uint)host.RequestId,
 				sub_mission_id = host.Data.sub_mission_id,
-				session_id = hostSession?.Id.ToString() ?? "0",
+				session_id = hostSession.Id.ToString(),
 				host_profile_id = DBHelper.GetUserByPID(guest.PID).Guid.ToString(),
 				notoriety = guest.Data.notoriety,
 				role = 0,
@@ -311,163 +317,240 @@ namespace DSFServices.Services
 				hack_defense = guest.Data.hack_defense
 			};
 
-			var qosParam = new
+			var match = new PendingMatch
 			{
-				code = 1,
-				@params = new { json_result = JsonConvert.SerializeObject(qosResult) },
-				facility = "ServerMatchMaking"
+				MatchResult = matchResult,
+				HostMatchResult = hostMatchResult,
+				GuestClient = guest.Client,
+				HostClient = host.Client,
+				QosId = (uint)host.RequestId,
+				IsImplicitHost = isImplicitHost,
+				IsInvasion = isInvasionMatch,
+				Session = hostSession
 			};
+			PendingMatches.Add(match);
+			Schedule(match, MatchStage.Testing, guest.Client, 1, qosResult, 4500);
+		}
 
-			var matchParam = new
+		private static NotificationEvent Event(int code, object result)
+		{
+			return new NotificationEvent
 			{
-				code = 0,
-				@params = new { json_result = JsonConvert.SerializeObject(matchResult) },
-				facility = "ServerMatchMaking"
-			};
-
-			var hostMatchParam = new
-			{
-				code = 0,
-				@params = new { json_result = JsonConvert.SerializeObject(hostMatchResult) },
-				facility = "ServerMatchMaking"
-			};
-
-			var qosNotification = new NotificationEvent()
-			{
-				m_pidSource = 0,
-				m_uiType = 0,
-				m_uiParam1 = 0,
-				m_uiParam2 = 0,
-				m_strParam = JsonConvert.SerializeObject(qosParam)
-			};
-
-			//0x00020000 for m_uiParam2 does force join
-			var matchNotification = new NotificationEvent()
-			{
-				m_pidSource = 0,
-				m_uiType = 0,
-				m_uiParam1 = 0,
-				m_uiParam2 = 0,
-				m_strParam = JsonConvert.SerializeObject(matchParam)
-			};
-
-			var hostMatchNotification = new NotificationEvent()
-			{
-				m_pidSource = 0,
-				m_uiType = 0,
-				m_uiParam1 = 0,
-				m_uiParam2 = 0,
-				m_strParam = JsonConvert.SerializeObject(hostMatchParam)
-			};
-
-			NotificationQueue.AddNotification(qosNotification, guest.Client, 4500);
-			// NotificationQueue.AddNotification(matchNotification, guest.Client, 5000);
-			
-			lock (_matchmakingLock)
-			{
-				PendingMatches.Add(new PendingMatch()
+				m_strParam = JsonConvert.SerializeObject(new
 				{
-					MatchResult = matchResult,
-					HostMatchResult = hostMatchResult,
-					GuestClient = guest.Client,
-					HostClient = hostInfo.Client,
-					QosId = (uint)host.RequestId,
-					IsImplicitHost = isImplicitHost
-				});
+					code,
+					@params = new { json_result = JsonConvert.SerializeObject(result) },
+					facility = "ServerMatchMaking"
+				})
+			};
+		}
+
+		private static void Schedule(PendingMatch match, MatchStage stage, QClient client, int code, object result, uint delay)
+		{
+			if (match.Notification != null)
+				NotificationQueue.Cancel(match.Notification);
+			match.Stage = stage;
+			match.Deadline = System.Environment.TickCount64 + 60000;
+			match.Notification = Event(code, result);
+			NotificationQueue.AddNotification(match.Notification, client, delay);
+		}
+
+		public static int Enqueue(PlayerInfo player, PlayerSuggestionData data)
+		{
+			lock (SessionLock)
+			{
+				player.GameData(); // Register disconnect cleanup even before joining a session.
+				var client = player.Client;
+				MatchmakingQueue.RemoveAll(r => r.Client == client);
+				foreach (var match in PendingMatches.Where(m => m.GuestClient == client ||
+					(m.IsInvasion && m.HostClient == client && data.game_mode != (int)GameMode.SinglePlayer)).ToList())
+					Abort(match, client, "Request replaced");
+
+				var activeHost = PendingMatches.FirstOrDefault(m => m.IsInvasion && m.HostClient == client);
+				if (activeHost != null)
+					return (int)activeHost.HostMatchResult.request_id;
+
+				int id;
+				do
+				{
+					id = Random.Shared.Next(1, 1000000);
+				} while (MatchmakingQueue.Any(r => r.RequestId == id) ||
+					PendingMatches.Any(m => m.QosId == id || m.MatchResult.request_id == id));
+
+				MatchmakingQueue.Add(new MatchMakingRequest { PID = player.PID, Client = client, Data = data, RequestId = id });
+				CheckMatches();
+				return id;
 			}
 		}
 
-		public static void OnQoSResult(uint qosId, int qosResult)
+		public static void OnQoSResult(QClient client, uint qosId, int qosResult)
 		{
-			lock (_matchmakingLock)
+			lock (SessionLock)
 			{
-				var match = PendingMatches.FirstOrDefault(x => x.QosId == qosId);
-				if (match != null)
-				{
-					if (match.IsImplicitHost)
-					{
-						QLog.WriteLine(1, $"Matchmaking: Received QoS result {qosResult} for QosId {qosId}. Sending proposition to host (Implicit Session).");
-						if (match.HostClient != null)
-						{
-							var hostMatchParam = new
-							{
-								code = 0,
-								@params = new { json_result = JsonConvert.SerializeObject(match.HostMatchResult) },
-								facility = "ServerMatchMaking"
-							};
-
-							var hostMatchNotification = new NotificationEvent()
-							{
-								m_pidSource = 0,
-								m_uiType = 0,
-								m_uiParam1 = 0,
-								m_uiParam2 = 0,
-								m_strParam = JsonConvert.SerializeObject(hostMatchParam)
-							};
-
-							NotificationQueue.AddNotification(hostMatchNotification, match.HostClient, 500);
-						}
-						// host will create the session and then we'll emit to client in OnHostCreatedSession
-					}
-					else
-					{
-						QLog.WriteLine(1, $"Matchmaking: Received QoS result {qosResult} for QosId {qosId}. Sending proposition to guest (Explicit Session).");
-						var matchParam = new
-						{
-							code = 0,
-							@params = new { json_result = JsonConvert.SerializeObject(match.MatchResult) },
-							facility = "ServerMatchMaking"
-						};
-
-						var matchNotification = new NotificationEvent()
-						{
-							m_pidSource = 0,
-							m_uiType = 0,
-							m_uiParam1 = 0,
-							m_uiParam2 = 0,
-							m_strParam = JsonConvert.SerializeObject(matchParam)
-						};
-
-						NotificationQueue.AddNotification(matchNotification, match.GuestClient, 500);
-						PendingMatches.Remove(match);
-					}
-				}
+				var match = PendingMatches.FirstOrDefault(m => m.GuestClient == client && m.QosId == qosId && m.Stage == MatchStage.Testing);
+				if (match == null) return;
+				if (qosResult < 0)
+					Abort(match, null, "QoS failed");
+				else if (match.IsImplicitHost)
+					Schedule(match, MatchStage.CreatingHost, match.HostClient, 0, match.HostMatchResult, 500);
 				else
+					Schedule(match, MatchStage.Offering, client, 0, match.MatchResult, 500);
+			}
+		}
+
+		public static void RegisterSession(QClient host, GameSessionData session)
+		{
+			lock (SessionLock)
+			{
+				var mode = session.Attributes.GetValueOrDefault((uint)GameSessionAttributeType.GameMode);
+				var slots = session.Attributes.GetValueOrDefault((uint)GameSessionAttributeType.PublicSlots);
+				var match = PendingMatches.FirstOrDefault(m => m.Stage == MatchStage.CreatingHost &&
+					m.HostClient == host && m.Session.TypeID == session.TypeID && !GameSessions.SessionList.Contains(m.Session) &&
+					(!m.IsInvasion || (mode == (uint)GameMode.SinglePlayer && slots is 0 or 2)));
+				if (match != null)
 				{
-					QLog.WriteLine(1, $"Matchmaking: Received QoS result {qosResult} for QosId {qosId} but no pending match found.");
+					host.PlayerInfo.GameData().CanceledInvasion = default;
+					session.Id = match.Session.Id;
+					match.Session = session;
+				}
+				else if (session.TypeID == 1 && mode == (uint)GameMode.SinglePlayer && slots == 2)
+				{
+					// A host may already be executing CreateSession when the guest cancels.
+					// Acknowledge the original ID without publishing an abandoned lobby.
+					var data = host.PlayerInfo.GameData();
+					var canceled = data.CanceledInvasion;
+					data.CanceledInvasion = default;
+					if (canceled.Deadline > System.Environment.TickCount64)
+					{
+						session.Id = canceled.Id;
+						return;
+					}
+				}
+				session.Attributes[(uint)GameSessionAttributeType.TNT_DirectJoinCode] = session.Id;
+				GameSessions.SessionList.Add(session);
+			}
+		}
+
+		public static void ParticipantsChanged(GameSessionData session)
+		{
+			lock (SessionLock)
+			{
+				foreach (var match in PendingMatches.Where(m => m.Session == session).ToList())
+				{
+					if (match.GuestClient.PlayerInfo is PlayerInfo guest && session.AllParticipants.Contains(guest.PID))
+					{
+						// From this point the normal game session owns its lifecycle.
+						PendingMatches.Remove(match);
+						NotificationQueue.Cancel(match.Notification);
+					}
+					else if (match.Stage == MatchStage.CreatingHost && session.AllParticipants.Contains(session.HostPID))
+						Schedule(match, MatchStage.Offering, match.GuestClient, 0, match.MatchResult, 500);
 				}
 			}
 		}
 
-		public static void OnHostCreatedSession(QClient hostClient, uint sessionId)
+		public static void Deny(QClient client, uint propositionId)
 		{
-			lock (_matchmakingLock)
+			lock (SessionLock)
 			{
-				var match = PendingMatches.FirstOrDefault(x => x.HostClient == hostClient);
-				if (match != null)
-				{
-					match.MatchResult.session_id = sessionId.ToString();
-					var matchParam = new
-					{
-						code = 0,
-						@params = new { json_result = JsonConvert.SerializeObject(match.MatchResult) },
-						facility = "ServerMatchMaking"
-					};
-
-					var matchNotification = new NotificationEvent()
-					{
-						m_pidSource = 0,
-						m_uiType = 0,
-						m_uiParam1 = 0,
-						m_uiParam2 = 0,
-						m_strParam = JsonConvert.SerializeObject(matchParam)
-					};
-
-					QLog.WriteLine(1, $"Matchmaking: Host created session {sessionId}. Sending proposition to guest.");
-					NotificationQueue.AddNotification(matchNotification, match.GuestClient, 500);
-					PendingMatches.Remove(match);
-				}
+				var match = PendingMatches.FirstOrDefault(m => m.MatchResult.assignation_id == propositionId &&
+					(m.GuestClient == client || (m.IsImplicitHost && m.HostClient == client)));
+				if (match != null) Abort(match, client, "Proposition denied");
 			}
+		}
+
+		public static void WithdrawAvailability(QClient client)
+		{
+			// This call has no request ID and can follow an accepted proposition.
+			// Only withdraw the passive SP listing, never a new outbound search.
+			lock (SessionLock)
+				MatchmakingQueue.RemoveAll(r => r.Client == client && r.Data.game_mode == (int)GameMode.SinglePlayer);
+		}
+
+		public static void Cancel(QClient client, uint requestId)
+		{
+			lock (SessionLock)
+			{
+				MatchmakingQueue.RemoveAll(r => r.Client == client && r.RequestId == requestId);
+				foreach (var match in PendingMatches.Where(m =>
+					(m.GuestClient == client && m.MatchResult.request_id == requestId) ||
+					(m.IsImplicitHost && m.HostClient == client && m.HostMatchResult.request_id == requestId)).ToList())
+					Abort(match, client, "Request canceled");
+			}
+		}
+
+		public static void RemoveParticipant(GameSessionData session, uint pid)
+		{
+			lock (SessionLock)
+			{
+				if (session.HostPID == pid)
+				{
+					foreach (var match in PendingMatches.Where(m => m.Session == session).ToList())
+						Abort(match, match.HostClient, "Host left");
+				}
+
+				// A delayed leave must never clear membership in a newer session.
+				var data = NetworkPlayers.GetPlayerInfoByPID(pid)?.GameData();
+				if (data?.CurrentSession != null && session.IsMatchingKey(data.CurrentSession))
+					data.CurrentSession = null;
+				if (GameSessions.RemovePlayerFromSession(session, pid))
+					GameSessions.SessionList.Remove(session);
+			}
+		}
+
+		public static void Disconnect(QClient client)
+		{
+			lock (SessionLock)
+			{
+				MatchmakingQueue.RemoveAll(r => r.Client == client);
+				foreach (var match in PendingMatches.Where(m => m.GuestClient == client || m.HostClient == client).ToList())
+					Abort(match, client, "Player disconnected");
+			}
+		}
+
+		public static void ExpireMatches()
+		{
+			lock (SessionLock)
+			{
+				long now = System.Environment.TickCount64;
+				for (int i = PendingMatches.Count - 1; i >= 0; --i)
+					if (PendingMatches[i].Deadline <= now)
+						Abort(PendingMatches[i], null, "Matchmaking timed out");
+			}
+		}
+
+		private static void Abort(PendingMatch match, QClient sender, string reason)
+		{
+			PendingMatches.Remove(match);
+			bool unsent = NotificationQueue.Cancel(match.Notification);
+			var session = match.Session;
+			if (!unsent && match.IsInvasion && match.Stage == MatchStage.CreatingHost &&
+				sender == match.GuestClient && !GameSessions.SessionList.Contains(session) &&
+				match.HostClient.PlayerInfo is PlayerInfo host)
+			{
+				host.GameData().CanceledInvasion = (session.Id, System.Environment.TickCount64 + 5000);
+			}
+			QLog.WriteLine(1, $"Matchmaking: {reason}, proposition {match.QosId}, session {session.Id}.");
+
+			if (match.IsInvasion && session.AllParticipants.All(pid => pid == session.HostPID) &&
+				GameSessions.SessionList.Remove(session))
+			{
+				var data = match.HostClient.PlayerInfo?.GameData();
+				if (data?.CurrentSession != null && session.IsMatchingKey(data.CurrentSession))
+					data.CurrentSession = null;
+			}
+
+			if (sender != match.GuestClient)
+				NotifyFailure(match.GuestClient, match.MatchResult.request_id, reason);
+			if (match.IsImplicitHost && sender != match.HostClient)
+				NotifyFailure(match.HostClient, match.HostMatchResult.request_id, reason);
+		}
+
+		private static void NotifyFailure(QClient client, uint requestId, string reason)
+		{
+			if (client.PlayerInfo == null) return;
+			// WD1 ServerMatchMakingFailedEvent
+			NotificationQueue.AddNotification(Event(4, new { request_id = requestId, reason = 0, reason_details = reason }), client, 0);
 		}
 	}
 }

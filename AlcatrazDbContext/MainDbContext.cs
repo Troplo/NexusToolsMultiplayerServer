@@ -70,6 +70,13 @@ namespace Alcatraz.Context
 				.WithMany(r => r.Values)
 				.HasForeignKey(rp => rp.PlayerBoardId);
 
+			var samples = builder.Entity<LeaderboardSample>();
+			samples.HasKey(s => new { s.PlayerId, s.EventKey });
+			samples.Property(s => s.EventKey).HasMaxLength(64);
+			samples.Property(s => s.Board).IsRequired().HasMaxLength(96);
+			samples.HasIndex(s => new { s.Board, s.RecordedAt, s.PlayerId });
+			samples.HasOne<User>().WithMany().HasForeignKey(s => s.PlayerId);
+
 			base.OnModelCreating(builder);
 		}
 
@@ -77,6 +84,7 @@ namespace Alcatraz.Context
 		// Database tables itself
 
 		// USERS
+		public DbSet<LeaderboardSample> LeaderboardSamples { get; set; }
 		public DbSet<User> Users { get; set; }
 		public DbSet<UserRelationship> UserRelationships { get; set; }
 

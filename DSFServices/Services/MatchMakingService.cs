@@ -27,23 +27,17 @@ namespace DSFServices.Services
 		{
 			QLog.WriteLine(1, $"MatchMakingService.SendQoSResult_V1 - m_qosId: {result?.m_qosId}, m_qosResult: {result?.m_qosResult}, nTargets: {result?.nTargets}");
 			
-			if (result != null && result.m_qosResult >= 0)
-			{
-				MatchMakingManager.OnQoSResult(result.m_qosId, result.m_qosResult);
-			}
-			else if (result != null)
-			{
-				// If we receive a failure code, maybe we should also let it know, but for now just log it
-				QLog.WriteLine(1, $"MatchMakingService.SendQoSResult_V1 - QoS Failed or different result code.");
-			}
-			
+			if (result != null)
+				MatchMakingManager.OnQoSResult(Context.Client, result.m_qosId, result.m_qosResult);
+
 			return Error(0);
 		}
 		
 		[RMCMethod(0, "DenyMatchMakingProposition_V3")]
-		public RMCResult DenyMatchMakingProposition()
+		public RMCResult DenyMatchMakingProposition(uint propositionId)
 		{
-			QLog.WriteLine(1, "MatchMakingService.DenyMatchMakingProposition_V3 called.");
+			// The first field of MatchMakingProposition is the assignation ID.
+			MatchMakingManager.Deny(Context.Client, propositionId);
 			return Error(0);
 		}
 
@@ -55,13 +49,19 @@ namespace DSFServices.Services
 		}
 
 		[RMCMethod(0, "CancelMatchmakingRequest_V1")]
-		public RMCResult CancelMatchmakingRequest()
+		public RMCResult CancelMatchmakingRequest(uint requestId)
 		{
-			var plInfo = Context.Client.PlayerInfo;
-			MatchMakingManager.MatchmakingQueue.RemoveAll(x => x.PID == plInfo.PID);
+			MatchMakingManager.Cancel(Context.Client, requestId);
 			return Error(0);
 		}
 		
+		[RMCMethod(0, "SetPlayerUnavailableForMatchMaking_V1")]
+		public RMCResult SetPlayerUnavailableForMatchMaking()
+		{
+			MatchMakingManager.WithdrawAvailability(Context.Client);
+			return Error(0);
+		}
+
 		[RMCMethod(0, "SetPlayerAvailableForMatchMaking_V5")]
 		public RMCResult SetPlayerAvailableForMatchMaking(string playerInfoStr)
 		{
@@ -69,19 +69,7 @@ namespace DSFServices.Services
 			var plInfo = Context.Client.PlayerInfo;
 			QLog.WriteLine(1, $"Player {plInfo.PID} is now available for matchmaking, info: {playerInfoStr}");
 			
-			Random rand = new Random();
-			int id = rand.Next(999999);
-
-			MatchMakingManager.MatchmakingQueue.Add(new MatchMakingRequest()
-			{
-				PID = plInfo.PID,
-				Client = plInfo.Client,
-				Data = playerInfo,
-				RequestId = id
-			});
-
-			MatchMakingManager.CheckMatches();
-
+			var id = MatchMakingManager.Enqueue(plInfo, playerInfo);
 			return Result(new { request_id = (uint)id, interval = 33u });
 		}
 		

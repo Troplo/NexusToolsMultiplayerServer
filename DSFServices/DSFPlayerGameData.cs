@@ -1,5 +1,7 @@
 ﻿using DSFServices.DDL.Models;
 using QNetZ;
+using System;
+using System.Collections.Generic;
 
 namespace DSFServices
 {
@@ -17,6 +19,8 @@ namespace DSFServices
 
 		public uint CurrentGatheringId { get; set; }
 		public GameSessionKey CurrentSession { get; set; }
+		internal (uint Id, long Deadline) CanceledInvasion { get; set; }
+		internal (string Id, HashSet<Guid> Participants)? ScoringSession { get; set; }
 		public PresenceElement CurrentPresence { get; set; }
 
 		public void OnDropped()
@@ -24,7 +28,7 @@ namespace DSFServices
 			// when player dropped, game data will be destroyed
 			// so we need to remove player from game session and gatherings
 
-			// BUG: there is a bug in dropping sessions
+			Services.MatchMakingManager.Disconnect(Owner.Client);
 			PartySessions.UpdateGatheringParticipation(Owner, uint.MaxValue);
 			GameSessions.UpdateSessionParticipation(Owner, null, false);
 		}
