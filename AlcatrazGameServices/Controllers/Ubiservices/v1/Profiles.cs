@@ -25,26 +25,47 @@ namespace Alcatraz.GameServices.Controllers.Ubiservices.V1
         }
 
         [HttpGet("")]
-        public async Task<IActionResult> GetProfile([FromQuery] string profileId)
+        public async Task<IActionResult> GetProfile([FromQuery] string profileId = null)
         {
-            if (!Guid.TryParse(profileId, out var guid)) return BadRequest();
-            var user = await dbContext.Users.Where(u => u.Guid == guid)
-                .Select(u => new { u.PlayerNickName }).SingleOrDefaultAsync();
-            if (user == null) return NotFound(new { error = "Profile not found" });
-            return Ok(new
+            var requested = new System.Collections.Generic.Dictionary<Guid, string>();
+            foreach (var value in (profileId ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
             {
-                profiles = new[]
+                if (!Guid.TryParse(value, out var id)) return BadRequest();
+                requested.TryAdd(id, value);
+            }
+
+            var candidates = requested.Keys.Concat(requested.Keys.Select(LeaderboardStore.SwapProfileWords)).Distinct().ToArray();
+            var names = await dbContext.Users.Where(u => candidates.Contains(u.Guid))
+                .ToDictionaryAsync(u => u.Guid, u => u.PlayerNickName);
+            var profiles = new System.Collections.Generic.List<object>();
+            foreach (var (id, value) in requested)
+            {
+                if (!names.TryGetValue(id, out var name) &&
+                    !names.TryGetValue(LeaderboardStore.SwapProfileWords(id), out name)) continue;
+                profiles.Add(new
                 {
-                    new
-                    {
-                        profileId,
-                        userId = profileId,
-                        platformType = "uplay",
-                        idOnPlatform = profileId,
-                        nameOnPlatform = user.PlayerNickName
-                    }
-                }
-            });
+                    profileId = value,
+                    userId = value,
+                    platformType = "uplay",
+                    idOnPlatform = value,
+                    nameOnPlatform = name
+                });
+            }
+            return Ok(new { profiles });
+        }
+
+        [HttpGet("me/friends")]
+        public async Task<IActionResult> GetFriends()
+        {
+            var playerId = await GetPlayerId();
+            if (!playerId.HasValue) return Unauthorized();
+            var ids = dbContext.UserRelationships
+                .Where(r => r.ByRelationShip == 1 && (r.User1Id == playerId || r.User2Id == playerId))
+                .Select(r => r.User1Id == playerId ? r.User2Id : r.User1Id);
+            var friends = await dbContext.Users.Where(u => ids.Contains(u.Id))
+                .Select(u => new { profileId = u.Guid, userId = u.Guid, nameOnPlatform = u.PlayerNickName, platformType = "uplay" })
+                .ToListAsync();
+            return Ok(new { friends });
         }
 
         [HttpGet("{id}/rewards")]
@@ -283,25 +304,23 @@ namespace Alcatraz.GameServices.Controllers.Ubiservices.V1
             }
         }
         
+        private async Task<uint?> GetPlayerId(Guid? profile = null)
+        {
+            if (HttpContext.Items["User"] is UserModel account)
+                return profile == null || account.Guid == profile ? account.Id : null;
+
+            var header = Request.Headers.Authorization.ToString();
+            int prefix = header.IndexOf("t=", StringComparison.Ordinal);
+            if (prefix < 0) return null;
+            string ticket = header[(prefix + 2)..].Trim();
+            return await dbContext.SessionTokens.Where(t => t.Id == ticket && (profile == null || t.User.Guid == profile))
+                .Select(t => (uint?)t.UserId).SingleOrDefaultAsync();
+        }
+
         [HttpPost("{id}/events")]
         public async Task<IActionResult> IngestEvents(Guid id, [FromBody] JsonElement body)
         {
-            // The native client sends Ubi_v1 t=<ticket>. Never trust the profile
-            // or rdvpid embedded in a tracking event as proof of identity.
-            uint? playerId = null;
-            if (HttpContext.Items["User"] is UserModel account && account.Guid == id)
-                playerId = account.Id;
-            else
-            {
-                var header = Request.Headers.Authorization.ToString();
-                int prefix = header.IndexOf("t=", StringComparison.Ordinal);
-                if (prefix >= 0)
-                {
-                    string ticket = header[(prefix + 2)..].Trim();
-                    playerId = await dbContext.SessionTokens.Where(t => t.Id == ticket && t.User.Guid == id)
-                        .Select(t => (uint?)t.UserId).SingleOrDefaultAsync();
-                }
-            }
+            var playerId = await GetPlayerId(id);
             if (!playerId.HasValue) return Unauthorized();
             await LeaderboardStore.RecordEvents(dbContext, playerId.Value, body);
             return Ok(new { success = true });

@@ -17,6 +17,15 @@ namespace DSFServices.Services;
 public static class LeaderboardStore
 {
     public const string Notoriety = "Stat_Player_Notoriety";
+
+    public static Guid SwapProfileWords(Guid id)
+    {
+        var bytes = id.ToByteArray();
+        for (int i = 8; i < 16; i += 2)
+            (bytes[i], bytes[i + 1]) = (bytes[i + 1], bytes[i]);
+        return new Guid(bytes);
+    }
+
     private enum Policy
     {
         Total,

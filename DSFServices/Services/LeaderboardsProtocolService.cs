@@ -92,7 +92,7 @@ namespace DSFServices.Services
 
             var results = scores.Select(score => new
             {
-                profileId = score.PlayerId.ToString(),
+                profileId = LeaderboardStore.SwapProfileWords(new Guid(score.PlayerId.Bytes)).ToString(),
                 notoriety_delta = score.NotorietyDelta
             });
             NotificationQueue.AddNotification(new NotificationEvent
