@@ -1,3 +1,6 @@
+using DSFServices.DDL.Models;
+using Newtonsoft.Json;
+using System.Linq;
 using DSFServices.DDL.Models.Leaderboard;
 using System.Collections.Generic;
 using QNetZ;
@@ -51,10 +54,26 @@ namespace DSFServices.Services
         [RMCMethod(2, Name = "ScoringSessionFinish_V1")]
         public RMCResult ScoringSessionFinish_V1(PlayerSessionInformation sessionInformation)
         {
-            if (sessionInformation != null)
+            if (sessionInformation == null)
+                return Error(0);
+
+            var scores = sessionInformation.Scores ?? new List<PlayerSessionScore>();
+            QLog.WriteLine(1, $"[Leaderboards] Session '{sessionInformation.SessionId}' finished with {scores.Count} scores.");
+
+            var results = scores.Select(score => new
             {
-                QLog.WriteLine(1, $"[Leaderboards] Session '{sessionInformation.SessionId}' finished. Recorded {sessionInformation.Scores?.Count ?? 0} scores.");
-            }
+                profileId = score.PlayerId.ToString(),
+                notoriety_delta = score.NotorietyDelta
+            });
+            NotificationQueue.AddNotification(new NotificationEvent
+            {
+                m_strParam = JsonConvert.SerializeObject(new
+                {
+                    code = 0,
+                    @params = new { json_result = JsonConvert.SerializeObject(results) },
+                    facility = "Leaderboards"
+                })
+            }, Context.Client, 0);
 
             return Error(0);
         }

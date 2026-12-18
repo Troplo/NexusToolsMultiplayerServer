@@ -228,6 +228,18 @@ namespace Alcatraz.GameServices.Controllers.Ubiservices.V1
                         new { name = "ws_wdogs_companion_lnch_a", friendlyName = "ws_wdogs_comp_master", url = "https://127.0.0.1/WDOGS_COMPANION_LNCH_A" },
                         new { name = "ws_wdogs_pc_lnch_a_keys", friendlyName = "keys_ws", url = "https://127.0.0.1/WDOGS_PC_LNCH_A" },
                         new { name = "WDOGS_PC_LNCH_A", friendlyName = "WDOGS_PC_LNCH_A", url = QConfiguration.Instance.RdvConnectionUrl }
+                        new { name = "WDOGS_PS4_LNCH_A_DLC", friendlyName = "main_dlc", url = QConfiguration.Instance.RdvConnectionUrl },
+                        new { name = "WDOGS_PS4_LNCH_A_MASTER", friendlyName = "watch_dogs_final_1", url = QConfiguration.Instance.RdvConnectionUrl },
+                        new { name = "WDOGS_PS4_LNCH_A_PATCH_1", friendlyName = "watch_dogs_final_2", url = QConfiguration.Instance.RdvConnectionUrl },
+                        new { name = "wdogs_ps4_lnch_f_prudp", friendlyName = "watch_dogs_final_review", url = QConfiguration.Instance.RdvConnectionUrl },
+                        new { name = "ws_wdogs_ps4_lnch_a_keys", friendlyName = "keys_ws", url = QConfiguration.Instance.RdvConnectionUrl },
+                        new { name = "ws_wdogs_ps4_lnch_a_keys", friendlyName = "keys_ws", url = QConfiguration.Instance.RdvConnectionUrl },
+                        new { name = "WDOGS_ORBIS", friendlyName = "WDOGS_ORBIS", url = QConfiguration.Instance.RdvConnectionUrl },
+                        new { name = "WDOGS_PC_LNCH_A", friendlyName = "WDOGS_PC_LNCH_A", url = QConfiguration.Instance.RdvConnectionUrl },
+                        new { name = "FC4C_PC_BETA_A", friendlyName = "FC4C_PC_PRESS_REVIEW", url = QConfiguration.Instance.RdvConnectionUrl },
+                        new { name = "FC4C_PC_LNCH_A", friendlyName = "DEFAULT_FC4C_PC", url = QConfiguration.Instance.RdvConnectionUrl },
+                        new { name = "FC4C_PC_LNCH_A_WS", friendlyName = "FC4C_PC_LNCH_A_WS", url = QConfiguration.Instance.RdvConnectionUrl },
+                        new { name = "WD2_GAME_PC", friendlyName = "wd2-game", url = QConfiguration.Instance.RdvConnectionUrl },
                     },
                     events = new
                     {

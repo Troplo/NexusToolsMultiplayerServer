@@ -27,9 +27,10 @@ public class LeaderboardOverviewResult
 public class PlayerSessionScore
 {
     public qUUID PlayerId { get; set; }
-    public ulong Score { get; set; }
-    public uint Unk1 { get; set; }
-    public uint Unk2 { get; set; }
+    public int NotorietyDelta { get; set; }
+    public int InitialNotoriety { get; set; }
+    public uint EndCase { get; set; }
+    public uint VictimFlags { get; set; }
 }
 
 public class PlayerSessionInformation
