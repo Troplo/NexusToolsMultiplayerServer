@@ -68,6 +68,9 @@ namespace DSFServices.Services
 			return merged;
 		}
 		
+		// Hacking and tailing are invader-vs-target modes: two invaders must never be matched with each other.
+		private static bool IsInvaderMode(int mode) => mode == (int)GameMode.MPHacking || mode == (int)GameMode.MPTailing;
+
 		public static void CheckMatches()
 		{
 			lock (SessionLock)
@@ -132,7 +135,8 @@ namespace DSFServices.Services
 							 (TryMatch(GameSessionAttributeType.TNT_SessionSettings, (uint)p1.Data.tnt_sessionSettings) || hasIgnoreSessionSettings);
 // #endif
 						
-						bool isSessionExactMatch = sessionGameMode != (int)GameMode.SinglePlayer && sessionGameMode == p1.Data.game_mode;
+						bool isSessionExactMatch = sessionGameMode != (int)GameMode.SinglePlayer && !IsInvaderMode(sessionGameMode) &&
+							sessionGameMode == p1.Data.game_mode;
 						bool isSessionInvasionMatch = (p1.Data.game_mode == (int)GameMode.MPHacking || p1.Data.game_mode == (int)GameMode.MPTailing) && sessionGameMode == 0 && p1.Data.allow_direct_invasion;
 						bool isPublic =
 							session.Attributes.TryGetValue((uint)GameSessionAttributeType.TNT_AdvertisePublicly,
@@ -198,7 +202,8 @@ namespace DSFServices.Services
 							(hasIgnoreGraphicsMods || p1.Data.tnt_modsHashGfx == p2.Data.tnt_modsHashGfx) &&
 							(hasIgnoreSessionSettings || p1.Data.tnt_sessionSettings == p2.Data.tnt_sessionSettings);
 						
-						bool isExactMatch = p1.Data.game_mode != (int)GameMode.SinglePlayer && p1.Data.game_mode == p2.Data.game_mode;
+						bool isExactMatch = p1.Data.game_mode != (int)GameMode.SinglePlayer && !IsInvaderMode(p1.Data.game_mode) &&
+							p1.Data.game_mode == p2.Data.game_mode;
 						bool isInvasionMatch = ((p1.Data.game_mode == (int)GameMode.MPHacking || p1.Data.game_mode == (int)GameMode.MPTailing) && p2.Data.game_mode == (int)GameMode.SinglePlayer && p2.Data.allow_direct_invasion) ||
 											   ((p2.Data.game_mode == (int)GameMode.MPHacking || p2.Data.game_mode == (int)GameMode.MPTailing) && p1.Data.game_mode == (int)GameMode.SinglePlayer && p1.Data.allow_direct_invasion);
 
