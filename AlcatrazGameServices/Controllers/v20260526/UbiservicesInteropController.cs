@@ -44,7 +44,7 @@ public class UbiservicesInteropController : ControllerBase
         if (!string.IsNullOrWhiteSpace(ticket))
         {
             var session = _dbContext.SessionTokens
-                .FirstOrDefault(x => x.Id == ticket);
+                .FirstOrDefault(x => x.Id == ticket && (QNetZ.QConfiguration.Instance.AllowGuestAccounts || x.User.GuestKeyHash == null));
 
             
             if (session == null)

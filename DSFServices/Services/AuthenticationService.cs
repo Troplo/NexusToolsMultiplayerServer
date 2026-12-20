@@ -32,7 +32,7 @@ namespace DSFServices.Services
                     .Include(t => t.User)
                     .FirstOrDefault(t => t.Id == strToken);
 
-                if (sessionToken != null && sessionToken.User != null)
+                if (sessionToken?.User != null && (QConfiguration.Instance.AllowGuestAccounts || sessionToken.User.GuestKeyHash == null))
                 {
                     playerInfo = NetworkPlayers.GetPlayerInfoByPID(sessionToken.User.Id);
                     if (playerInfo != null)
@@ -52,7 +52,7 @@ namespace DSFServices.Services
                 }
                 else
                 { 
-                    QLog.WriteLine(1, $"[QRV] LoginWithToken_V2: login failed {strToken}");
+                    QLog.WriteLine(1, $"[QRV] LoginWithToken_V2: login failed");
             
                     return Error((int)ErrorCode.Authentication_TokenExpired);
                 }
@@ -62,7 +62,7 @@ namespace DSFServices.Services
             client.PlayerInfo = playerInfo;
             playerInfo.Client = client;
 
-            QLog.WriteLine(1, $"[QRV] LoginWithToken_V2: logged in as PID={playerInfo.PID} name={playerInfo.Name}. Token: {strToken}, OnlineKey: {strOnlineKey}, ClientVersion: {clientVersionInfo}");
+            QLog.WriteLine(1, $"[QRV] LoginWithToken_V2: logged in as PID={playerInfo.PID} name={playerInfo.Name}. ClientVersion: {clientVersionInfo}");
 
             var host = QConfiguration.Instance.ServiceURLHostName
                        ?? QConfiguration.Instance.ServerBindAddress

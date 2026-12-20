@@ -18,6 +18,11 @@ public class LogHttpMiddleware
 
     public async Task Invoke(HttpContext context)
     {
+        if (context.Request.Path.Value?.Contains("/auth/", StringComparison.OrdinalIgnoreCase) == true)
+        {
+            await _next(context);
+            return;
+        }
         var request = await FormatRequest(context.Request);
 
         _logger.LogInformation("HTTP Request: {Request}", request);

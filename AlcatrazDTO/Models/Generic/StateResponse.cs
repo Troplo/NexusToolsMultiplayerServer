@@ -23,9 +23,10 @@ namespace Alcatraz.DTO.Models.v20260526
     
     public class StateResponse
     {
+        public bool allowGuestAccounts { get; set; }
         public bool allowRegistrations { get; set; }
         public string websiteBaseUrl { get; set; }
         public Environment environment { get; set; }
-        public MaintenanceConfig maintenanceConfig;
+        public MaintenanceConfig maintenanceConfig { get; set; }
     }
 }

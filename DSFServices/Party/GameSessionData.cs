@@ -13,14 +13,80 @@ namespace DSFServices
 	{
 		public static readonly List<GameSessionData> SessionList = new List<GameSessionData>();
 
+		internal static GameSessionKey SplitForHost(GameSessionKey sourceKey, PlayerInfo player)
+		{
+			var data = player.GameData();
+			var current = data.CurrentSession;
+			if (current != null && !SameKey(current, sourceKey))
+			{
+				// Retried split or a stale request after joining a different game.
+				var existing = SessionList.FirstOrDefault(x => x.IsMatchingKey(current));
+				return existing?.HostPID == player.PID && existing.SplitFrom != null &&
+					SameKey(existing.SplitFrom, sourceKey) ? current : null;
+			}
+
+			var source = SessionList.FirstOrDefault(x => x.IsMatchingKey(sourceKey));
+			if (source == null)
+				return null;
+			if (source.HostPID == player.PID)
+				return sourceKey;
+
+			bool privateSlot = source.Participants.Contains(player.PID);
+			if (!privateSlot && !source.PublicParticipants.Contains(player.PID))
+			{
+				var removed = data.LastRemovedSession;
+				if (removed.Key == null || !source.IsMatchingKey(removed.Key) || removed.Until < System.Environment.TickCount64)
+					return null;
+				privateSlot = removed.Private;
+			}
+
+			var split = new GameSessionData
+			{
+				HostPID = player.PID,
+				TypeID = source.TypeID,
+				GameMode = source.GameMode,
+				Attributes = new Dictionary<uint, uint>(source.Attributes),
+				SplitFrom = sourceKey
+			};
+			do { split.Id = split.GenerateId(); }
+			while (split.Id == 0 || SessionList.Any(x => x.Id == split.Id));
+
+			var key = new GameSessionKey { m_sessionID = split.Id, m_typeID = split.TypeID };
+			var attrs = split.Attributes;
+			attrs[(uint)GameSessionAttributeType.TNT_DirectJoinCode] = split.Id;
+			if (attrs.ContainsKey((uint)GameSessionAttributeType.SessionId))
+				attrs[(uint)GameSessionAttributeType.SessionId] = split.Id;
+			if (attrs.ContainsKey((uint)GameSessionAttributeType.HostPid))
+				attrs[(uint)GameSessionAttributeType.HostPid] = player.PID;
+			if (attrs.ContainsKey((uint)GameSessionAttributeType.HostCid))
+				attrs[(uint)GameSessionAttributeType.HostCid] = player.RVCID;
+
+			(privateSlot ? split.Participants : split.PublicParticipants).Add(player.PID);
+			UpdateSlotCounts(split);
+			if (RemovePlayerFromSession(source, player.PID))
+				SessionList.Remove(source);
+			SessionList.Add(split);
+			data.LastRemovedSession = default;
+			data.CurrentSession = key;
+			return key;
+		}
+
+		private static bool SameKey(GameSessionKey a, GameSessionKey b) =>
+			a.m_sessionID == b.m_sessionID && a.m_typeID == b.m_typeID;
+
+		private static void UpdateSlotCounts(GameSessionData session)
+		{
+			session.Attributes[(uint)GameSessionAttributeType.FilledPublicSlots] = (uint)session.PublicParticipants.Count;
+			session.Attributes[(uint)GameSessionAttributeType.FilledPrivateSlots] = (uint)session.Participants.Count;
+		}
+
 		// NOTE: returns true when session is no longer valid
 		public static bool RemovePlayerFromSession(GameSessionData session, uint principalId)
 		{
 			session.PublicParticipants.Remove(principalId);
 			session.Participants.Remove(principalId);
 
-			session.Attributes[(uint)GameSessionAttributeType.FilledPublicSlots] = (uint)session.PublicParticipants.Count;
-			session.Attributes[(uint)GameSessionAttributeType.FilledPrivateSlots] = (uint)session.Participants.Count;
+			UpdateSlotCounts(session);
 
 			return (session.TotalParticipantCount == 0);
 		}
@@ -62,6 +128,7 @@ namespace DSFServices
 				return true;
 			});
 
+			playerInfo.GameData().LastRemovedSession = default;
 			playerInfo.GameData().CurrentSession = newSessionKey;
 		}
 	}
@@ -80,6 +147,7 @@ namespace DSFServices
 			return Id.Equals(other.m_sessionID) && TypeID.Equals(other.m_typeID);
 		}
 
+		internal GameSessionKey SplitFrom { get; set; }
 		public uint Id { get; set; }
 		public uint TypeID { get; set; }
 

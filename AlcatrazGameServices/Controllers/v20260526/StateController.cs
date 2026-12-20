@@ -11,17 +11,20 @@ namespace Alcatraz.GameServices.Controllers.v20260526
         [HttpGet("")]
         public IActionResult State()
         {
+            var config = QConfiguration.Instance;
+            var maintenance = config.MaintenanceConfig;
             return Ok(new StateResponse
             {
-                environment = (Alcatraz.DTO.Models.v20260526.Environment)QConfiguration.Instance.Environment,
+                environment = (Alcatraz.DTO.Models.v20260526.Environment)config.Environment,
                 maintenanceConfig = new Alcatraz.DTO.Models.v20260526.MaintenanceConfig
                 {
-                    title = QConfiguration.Instance.MaintenanceConfig.title,
-                    message = QConfiguration.Instance.MaintenanceConfig.message,
-                    enabled = QConfiguration.Instance.MaintenanceConfig.enabled
+                    title = maintenance?.title ?? string.Empty,
+                    message = maintenance?.message ?? string.Empty,
+                    enabled = maintenance?.enabled ?? false
                 },
-                websiteBaseUrl = QConfiguration.Instance.ServerBaseUrl,
-                allowRegistrations = QConfiguration.Instance.AllowRegistrations
+                websiteBaseUrl = config.ServerBaseUrl,
+                allowGuestAccounts = config.AllowGuestAccounts,
+                allowRegistrations = config.AllowRegistrations
             });
         }
     }

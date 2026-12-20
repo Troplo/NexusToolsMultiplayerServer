@@ -385,7 +385,7 @@ namespace DSFServices.Services
 			if (session != null)
 			{
 				foreach (var pid in participantIDs)
-					MatchMakingManager.RemoveParticipant(session, pid);
+					MatchMakingManager.RemoveParticipant(session, pid, removedByHost: session.HostPID == Context.Client.PlayerInfo.PID);
 			}
 			else
 			{
@@ -540,25 +540,16 @@ namespace DSFServices.Services
 		[RMCMethod(28, "SplitSession_V1")]
 		public RMCResult SplitSession(GameSessionKey gameSessionKey)
 		{
-			var session = GameSessions.SessionList.FirstOrDefault(x =>
-				x.Id == gameSessionKey.m_sessionID &&
-				x.TypeID == gameSessionKey.m_typeID);
-
-			if (session == null)
+			var player = Context.Client.PlayerInfo;
+			lock (MatchMakingManager.SessionLock)
 			{
-				QLog.WriteLine(1,
-					$"Error : GameSessionService.SplitSession - no session with id={gameSessionKey.m_sessionID}");
-				return Error(0);
+				var key = GameSessions.SplitForHost(gameSessionKey, player);
+				if (key == null)
+					return Error((uint)QNetZ.Connection.ErrorCode.RendezVous_SessionVoid);
+
+				QLog.WriteLine(1, $"SplitSession: PID={player.PID} old={gameSessionKey.m_sessionID} new={key.m_sessionID}");
+				return Result(key);
 			}
-
-			var newHostPid = Context.Client.PlayerInfo.PID;
-
-			session.HostPID = newHostPid;
-
-			QLog.WriteLine(1,
-				$"SplitSession - host migrated to PID={newHostPid} for session={session.Id}");
-
-			return Result(gameSessionKey);
 		}
 
 		[RMCMethod(29)]

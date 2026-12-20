@@ -153,6 +153,10 @@ namespace Alcatraz.Context.Migrations
                     b.Property<string>("Email")
                         .HasColumnType("longtext");
 
+                    b.Property<string>("GuestKeyHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
                     b.Property<Guid>("Guid")
                         .HasColumnType("char(36)");
 

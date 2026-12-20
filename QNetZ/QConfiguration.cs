@@ -78,6 +78,7 @@ namespace QNetZ
 		public string ServerBaseUrl { get; set; }
 		public string RdvConnectionUrl { get; set; }
 		public bool AllowRegistrations { get; set; }
+		public bool AllowGuestAccounts { get; set; } = false;
 		private RelayConfig? _relayConfig;
 		public RelayConfig RelayConfig
 		{

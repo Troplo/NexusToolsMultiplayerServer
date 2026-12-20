@@ -260,7 +260,7 @@ namespace Alcatraz.GameServices.Controllers.Ubiservices.V1
                 string ticket = authorization.Split("t=")[1];
                 
                 var session = dbContext.SessionTokens
-                    .FirstOrDefault(x => ticket == x.Id);
+                    .FirstOrDefault(x => x.Id == ticket && (QNetZ.QConfiguration.Instance.AllowGuestAccounts || x.User.GuestKeyHash == null));
                 
                 if (session == null)
                 {
@@ -313,7 +313,8 @@ namespace Alcatraz.GameServices.Controllers.Ubiservices.V1
             int prefix = header.IndexOf("t=", StringComparison.Ordinal);
             if (prefix < 0) return null;
             string ticket = header[(prefix + 2)..].Trim();
-            return await dbContext.SessionTokens.Where(t => t.Id == ticket && (profile == null || t.User.Guid == profile))
+            return await dbContext.SessionTokens.Where(t => t.Id == ticket &&
+                    (QNetZ.QConfiguration.Instance.AllowGuestAccounts || t.User.GuestKeyHash == null) && (profile == null || t.User.Guid == profile))
                 .Select(t => (uint?)t.UserId).SingleOrDefaultAsync();
         }
 

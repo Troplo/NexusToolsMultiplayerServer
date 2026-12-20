@@ -47,12 +47,12 @@ namespace DSFServices.Services
         {
             using var db = DBHelper.GetDbContext();
             var guid = new Guid(profileId.Bytes);
-            var score = db.Users.Where(u => u.Guid == guid).Select(u => (int?)u.NotorietyPoints).SingleOrDefault();
+            var profile = db.Users.Where(u => u.Guid == guid).Select(u => new { u.NotorietyPoints, Guest = u.GuestKeyHash != null }).SingleOrDefault();
             return Result(new LeaderboardEntry
             {
-                Rank = score.HasValue ? (uint)db.Users.Count(u => u.NotorietyPoints > score.Value) : uint.MaxValue,
+                Rank = profile != null && !profile.Guest ? (uint)db.Users.Count(u => u.GuestKeyHash == null && u.NotorietyPoints > profile.NotorietyPoints) : uint.MaxValue,
                 PID = profileId,
-                Score = score ?? 0
+                Score = profile?.NotorietyPoints ?? 0
             });
         }
 

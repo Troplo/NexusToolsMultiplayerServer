@@ -36,6 +36,10 @@ namespace Alcatraz.GameServices.Helpers
 			if (!string.IsNullOrEmpty(token))
 				attachUserToContext(context, userService, dbContext, token);
 
+			if (!QNetZ.QConfiguration.Instance.AllowGuestAccounts &&
+				context.Items["User"] is Alcatraz.DTO.Models.UserModel { IsGuest: true })
+				context.Items.Remove("User");
+
 			await _next(context);
 		}
 

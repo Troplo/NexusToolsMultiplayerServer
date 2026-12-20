@@ -484,7 +484,7 @@ namespace DSFServices.Services
 			}
 		}
 
-		public static void RemoveParticipant(GameSessionData session, uint pid)
+		public static void RemoveParticipant(GameSessionData session, uint pid, bool removedByHost = false)
 		{
 			lock (SessionLock)
 			{
@@ -497,7 +497,12 @@ namespace DSFServices.Services
 				// A delayed leave must never clear membership in a newer session.
 				var data = NetworkPlayers.GetPlayerInfoByPID(pid)?.GameData();
 				if (data?.CurrentSession != null && session.IsMatchingKey(data.CurrentSession))
+				{
+					data.LastRemovedSession = default;
+					if (removedByHost && session.HostPID != pid && (session.Participants.Contains(pid) || session.PublicParticipants.Contains(pid)))
+						data.LastRemovedSession = (data.CurrentSession, session.Participants.Contains(pid), System.Environment.TickCount64 + 10000);
 					data.CurrentSession = null;
+				}
 				if (GameSessions.RemovePlayerFromSession(session, pid))
 					GameSessions.SessionList.Remove(session);
 			}

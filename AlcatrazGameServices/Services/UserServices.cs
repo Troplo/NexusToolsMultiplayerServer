@@ -21,6 +21,8 @@ namespace Alcatraz.GameServices.Services
 	{
 		AuthenticateResponse Authenticate(AuthenticateRequest model);
 		ResultModel Register(UserRegisterModel model);
+		void PrepareNewUser(User account);
+		ResultModel CheckRegistration(string email, string nickname);
 		ResultModel Update(UserModel model);
 		ResultModel ChangePassword(Guid userId, string newPassword);
 		ResultModel ResetPassword(Guid userId);
@@ -55,7 +57,7 @@ namespace Alcatraz.GameServices.Services
 				.SingleOrDefault(x => x.Email == model.Email);
 
 			// return null if user not found
-			if (user == null) 
+			if (user == null || user.GuestKeyHash != null)
 				return null;
 
 			if(!SecurePasswordHasher.Verify($"{user.Id}-{model.Password}", user.Password))
@@ -90,6 +92,7 @@ namespace Alcatraz.GameServices.Services
 					PlayerNickName = x.PlayerNickName,
 					Email = x.Email,
 					RewardFlags = x.RewardFlags,
+					IsGuest = x.GuestKeyHash != null,
 					NotorietyPoints = x.NotorietyPoints,
 					CreatedTime = x.CreatedTime,
 					LastUpdateTime = x.LastUpdateTime,
@@ -109,6 +112,7 @@ namespace Alcatraz.GameServices.Services
 					PlayerNickName = x.PlayerNickName,
 					Email = x.Email,
 					RewardFlags = x.RewardFlags,
+					IsGuest = x.GuestKeyHash != null,
 					NotorietyPoints = x.NotorietyPoints,
 					CreatedTime = x.CreatedTime,
 					LastUpdateTime = x.LastUpdateTime,
@@ -129,6 +133,7 @@ namespace Alcatraz.GameServices.Services
 					PlayerNickName = x.PlayerNickName,
 					Email = x.Email,
 					RewardFlags = x.RewardFlags,
+					IsGuest = x.GuestKeyHash != null,
 					NotorietyPoints = x.NotorietyPoints
 				})
 				.FirstOrDefault(x => x.Guid == id);
@@ -137,6 +142,48 @@ namespace Alcatraz.GameServices.Services
 		private User GetByIdInternal(Guid id)
 		{
 			return _dbContext.Users.FirstOrDefault(x => x.Guid == id);
+		}
+
+		public void PrepareNewUser(User account)
+		{
+			if(!_dbContext.Users.Any())
+			{
+				// Add ADMIN user with starting ID == 1000
+				_dbContext.Users.Add(new User()
+				{
+					Id = 1000,
+					Email = "dummy",
+					PlayerNickName = "dummy",
+					Password = "dummy",
+					RewardFlags = 0,
+					NotorietyPoints = 0
+				});
+				_dbContext.SaveChanges();
+			}
+			// The original SQLite migration declares an unsigned int PK, which
+			// SQLite cannot auto-increment. Allocate under the write transaction.
+			if (_dbContext.Database.IsSqlite())
+				account.Id = checked(_dbContext.Users.Max(u => u.Id) + 1);
+		}
+
+		private static bool IsGuestName(string nickname)
+		{
+			string name = nickname?.Trim() ?? "";
+			return name.StartsWith("Guest#", StringComparison.OrdinalIgnoreCase) ||
+				(name.Length >= 5 && name[^5] == '#' && name.AsSpan()[^4..].IndexOfAnyExceptInRange('0', '9') < 0);
+		}
+
+		public ResultModel CheckRegistration(string email, string nickname)
+		{
+			if (IsGuestName(nickname))
+				return new ResultModel(TNTMPErrorCode.USER_UsernameAlreadyExists, "Reserved guest name");
+			if (_dbContext.Users.Any(x => x.Email == email))
+				return new ResultModel(TNTMPErrorCode.USER_EmailAlreadyExists, "User with same email is already present");
+
+			if (_dbContext.Users.Any(x => x.PlayerNickName == nickname))
+				return new ResultModel(TNTMPErrorCode.USER_UsernameAlreadyExists, "User with same username is already present");
+
+			return null;
 		}
 
 		public ResultModel Register(UserRegisterModel model)
@@ -163,26 +210,10 @@ namespace Alcatraz.GameServices.Services
 				LastPlayTime = DateTime.MinValue
 			};
 
-			if(!_dbContext.Users.Any())
-			{
-				// Add ADMIN user with starting ID == 1000
-				_dbContext.Users.Add(new User()
-				{
-					Id = 1000,
-					Email = "dummy",
-					PlayerNickName = "dummy",
-					Password = "dummy",
-					RewardFlags = 0,
-					NotorietyPoints = 0
-				});
-				_dbContext.SaveChanges();
-			}
-
-			if (_dbContext.Users.Any(x => x.Email == model.Email))
-				return new ResultModel(TNTMPErrorCode.USER_EmailAlreadyExists, "User with same email is already present");
-
-			if (_dbContext.Users.Any(x => x.PlayerNickName == model.PlayerNickName))
-				return new ResultModel(TNTMPErrorCode.USER_UsernameAlreadyExists, "User with same username is already present");
+			using var transaction = _dbContext.Database.BeginTransaction(System.Data.IsolationLevel.Serializable);
+			PrepareNewUser(newUser);
+			var conflict = CheckRegistration(model.Email, model.PlayerNickName);
+			if (conflict != null) return conflict;
 
 			try
 			{
@@ -202,6 +233,7 @@ namespace Alcatraz.GameServices.Services
 				_dbContext.SaveChanges();
 			}
 
+			transaction.Commit();
 			return new ResultModel(newUser.Guid, newUser.Id);
 		}
 
@@ -211,6 +243,11 @@ namespace Alcatraz.GameServices.Services
 
 			if (user == null)
 				return new ResultModel(TNTMPErrorCode.USER_UserNotFound, "User with that Id was not found");
+
+			if (user.GuestKeyHash != null)
+				return new ResultModel(TNTMPErrorCode.SERVER_Unauthorized, "Upgrade the guest account before editing it");
+			if (IsGuestName(model.PlayerNickName))
+				return new ResultModel(TNTMPErrorCode.USER_UsernameAlreadyExists, "Reserved guest name");
 
 			if(user.Email == model.Email && user.PlayerNickName == model.PlayerNickName)
 			{

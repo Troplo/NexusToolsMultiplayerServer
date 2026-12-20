@@ -30,6 +30,7 @@ namespace Alcatraz.GameServices.Controllers.v20260526
 
 			var response = new UserResponseV1
 			{
+				isGuest = user.IsGuest,
 				id = user.Id,
 				uuid = user.Guid,
 				email = user.Email,

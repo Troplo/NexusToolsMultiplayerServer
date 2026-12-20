@@ -10,6 +10,8 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using QNetZ;
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace Alcatraz.GameServices
 {
@@ -37,6 +39,13 @@ namespace Alcatraz.GameServices
 			services.AddScoped<UbiservicesTokenFilter>();
 
 			services.AddCors();
+			services.AddRateLimiter(options =>
+			{
+				options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+				options.AddPolicy("guest", context => RateLimitPartition.GetFixedWindowLimiter(
+					context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+					_ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = System.TimeSpan.FromMinutes(10) }));
+			});
 
 			services.AddOptions<Microsoft.AspNetCore.Mvc.JsonOptions>()
 				.Configure<System.IServiceProvider>((options, sp) =>
@@ -113,6 +122,7 @@ namespace Alcatraz.GameServices
 
 			app.UseMiddleware<ApiExceptionMiddleware>();
 			app.UseRouting();
+			app.UseRateLimiter();
 			app.UseMiddleware<ApiVersionMiddleware>();
 
 			app.UseAuthentication();

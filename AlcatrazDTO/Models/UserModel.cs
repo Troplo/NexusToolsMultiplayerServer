@@ -18,6 +18,7 @@ namespace Alcatraz.DTO.Models
 		public DateTime CreatedTime { get; set; }
 		public DateTime LastUpdateTime { get; set; }
 		public DateTime LastPlayTime { get; set; }
+		public bool IsGuest { get; set; }
 		public bool IsAdmin { get; set; }
 	}
 }

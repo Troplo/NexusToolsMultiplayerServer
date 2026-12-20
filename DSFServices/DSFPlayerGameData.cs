@@ -19,6 +19,7 @@ namespace DSFServices
 
 		public uint CurrentGatheringId { get; set; }
 		public GameSessionKey CurrentSession { get; set; }
+		internal (GameSessionKey Key, bool Private, long Until) LastRemovedSession { get; set; }
 		internal (uint Id, long Deadline) CanceledInvasion { get; set; }
 		internal (string Id, HashSet<Guid> Participants)? ScoringSession { get; set; }
 		public PresenceElement CurrentPresence { get; set; }

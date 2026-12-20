@@ -228,7 +228,8 @@ public static class LeaderboardStore
         var selected = ids.ToHashSet();
         var positions = new Dictionary<Guid, LeaderboardEntry>();
         var descending = true;
-        var scores = db.Users.Select(u => new { PlayerId = u.Id, u.Guid, Score = (long)u.NotorietyPoints });
+        var ranked = db.Users.Where(u => u.GuestKeyHash == null);
+        var scores = ranked.Select(u => new { PlayerId = u.Id, u.Guid, Score = (long)u.NotorietyPoints });
         if (board != Notoriety || scope != 0)
         {
             if (string.IsNullOrEmpty(board) || !Stats.TryGetValue(board.Split(':', 2)[0], out var stat) || scope > 3)
@@ -250,7 +251,7 @@ public static class LeaderboardStore
                 Policy.Highest => groups.Select(g => new { PlayerId = g.Key, Score = g.Max(x => (long)x.Value) }),
                 _ => groups.Select(g => new { PlayerId = g.Key, Score = g.Sum(x => (long)x.Value) })
             };
-            scores = from t in totals join user in db.Users on t.PlayerId equals user.Id
+            scores = from t in totals join user in ranked on t.PlayerId equals user.Id
                      select new { t.PlayerId, user.Guid, t.Score };
         }
 
@@ -272,7 +273,7 @@ public static class LeaderboardStore
                 (descending ? row.Score > estimate.Value : row.Score < estimate.Value)) ++ahead;
             ++result.TotalPlayers;
         }
-        if (estimate.HasValue && estimate.Value != -1)
+        if (estimate.HasValue && estimate.Value != -1 && ranked.Any(u => u.Id == playerId))
             result.EstimatedUserPosition = Entry(player.Value, ahead, estimate.Value);
         else if (result.EstimatedUserPosition.Rank == uint.MaxValue)
             result.EstimatedUserPosition = Entry(player.Value);
