@@ -19,6 +19,20 @@ namespace Alcatraz.Context.Migrations
                 .HasAnnotation("ProductVersion", "8.0.1")
                 .HasAnnotation("Relational:MaxIdentifierLength", 64);
 
+            modelBuilder.Entity("Alcatraz.Context.Entities.CompanionProgress", b =>
+                {
+                    b.Property<uint>("PlayerId")
+                        .HasColumnType("int unsigned");
+
+                    b.Property<string>("DataJSON")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.HasKey("PlayerId");
+
+                    b.ToTable("CompanionProgress");
+                });
+
             modelBuilder.Entity("Alcatraz.Context.Entities.LeaderboardSample", b =>
                 {
                     b.Property<uint>("PlayerId")
@@ -205,6 +219,15 @@ namespace Alcatraz.Context.Migrations
                     b.HasIndex("User2Id");
 
                     b.ToTable("UserRelationships");
+                });
+
+            modelBuilder.Entity("Alcatraz.Context.Entities.CompanionProgress", b =>
+                {
+                    b.HasOne("Alcatraz.Context.Entities.User", null)
+                        .WithOne()
+                        .HasForeignKey("Alcatraz.Context.Entities.CompanionProgress", "PlayerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Alcatraz.Context.Entities.LeaderboardSample", b =>

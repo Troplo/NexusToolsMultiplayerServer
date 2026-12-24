@@ -77,6 +77,13 @@ namespace QNetZ
 		public MaintenanceConfig MaintenanceConfig { get; set; }
 		public string ServerBaseUrl { get; set; }
 		public string RdvConnectionUrl { get; set; }
+		// ctOS Mobile: the address the app reaches this server at; empty = ServerBaseUrl.
+		public string CompanionAppBaseUrl { get; set; } = "";
+		// "https", or "http" for an app patched to connect without TLS.
+		public string CompanionScheme { get; set; } = "https";
+		private string CompanionHost => string.IsNullOrEmpty(CompanionAppBaseUrl) ? ServerBaseUrl : CompanionAppBaseUrl;
+		public string CompanionHttpBase => $"{CompanionScheme}://{CompanionHost}";
+		public string CompanionWsBase => $"{(CompanionScheme == "http" ? "ws" : "wss")}://{CompanionHost}";
 		public bool AllowRegistrations { get; set; }
 		public bool AllowGuestAccounts { get; set; } = false;
 		private RelayConfig? _relayConfig;

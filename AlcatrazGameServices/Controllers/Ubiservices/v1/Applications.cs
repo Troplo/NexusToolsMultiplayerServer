@@ -7,7 +7,7 @@ namespace Alcatraz.GameServices.Controllers.Ubiservices.V1
 {
     [ApiController]
     [Route("v{version}/applications")]
-    public class ApplicationsController : ControllerBase
+    public partial class ApplicationsController : ControllerBase
     {
         [HttpGet("{id}/parameters")]
         public IActionResult GetApplicationParameters(string id)
@@ -124,6 +124,8 @@ namespace Alcatraz.GameServices.Controllers.Ubiservices.V1
         [HttpGet("{id}/configuration")]
         public IActionResult GetApplicationConfiguration(string id)
         {
+            if (IsCompanion(id)) return CompanionConfiguration();
+
             return Ok(new
             {
                 configuration = new
@@ -225,7 +227,7 @@ namespace Alcatraz.GameServices.Controllers.Ubiservices.V1
                         new { name = "WDOGS_PC_LNCH_A_MASTER", friendlyName = "watch_dogs_final_1", url = QConfiguration.Instance.RdvConnectionUrl },
                         new { name = "WDOGS_PC_LNCH_A_PATCH_1", friendlyName = "watch_dogs_final_2", url = QConfiguration.Instance.RdvConnectionUrl },
                         new { name = "wdogs_pc_lnch_a_ws", friendlyName = "wdogs_pc_lnch_a_ws", url = QConfiguration.Instance.RdvConnectionUrl },
-                        new { name = "ws_wdogs_companion_lnch_a", friendlyName = "ws_wdogs_comp_master", url = "https://127.0.0.1/WDOGS_COMPANION_LNCH_A" },
+                        new { name = "ws_wdogs_companion_lnch_a", friendlyName = "ws_wdogs_comp_master", url = $"https://{QConfiguration.Instance.ServerBaseUrl}/WDOGS_COMPANION_LNCH_A" },
                         new { name = "ws_wdogs_pc_lnch_a_keys", friendlyName = "keys_ws", url = "https://127.0.0.1/WDOGS_PC_LNCH_A" },
                         new { name = "WDOGS_PC_LNCH_A", friendlyName = "WDOGS_PC_LNCH_A", url = QConfiguration.Instance.RdvConnectionUrl },
                         new { name = "WDOGS_PS4_LNCH_A_DLC", friendlyName = "main_dlc", url = QConfiguration.Instance.RdvConnectionUrl },
