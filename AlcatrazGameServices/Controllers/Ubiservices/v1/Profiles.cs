@@ -9,6 +9,7 @@ using Microsoft.EntityFrameworkCore;
 using System.Text.Json;
 using Microsoft.AspNetCore.RateLimiting;
 using Alcatraz.DTO.Models;
+using Alcatraz.GameServices.Companion;
 
 namespace Alcatraz.GameServices.Controllers.Ubiservices.V1
 {
@@ -259,9 +260,15 @@ namespace Alcatraz.GameServices.Controllers.Ubiservices.V1
         {
             try
             {
+                string rememberToken = null;
                 if (authorization?.StartsWith("Basic ") == true)
                 {
-                    authorization = await SignInWithPassword(authorization);
+                    (authorization, rememberToken) = await SignInWithPassword(authorization);
+                    if (authorization == null) return InvalidCredentials();
+                }
+                else if (authorization?.StartsWith(RememberedLogins.Scheme) == true)
+                {
+                    (authorization, rememberToken) = await SignInRemembered(authorization);
                     if (authorization == null) return InvalidCredentials();
                 }
 
@@ -307,7 +314,8 @@ namespace Alcatraz.GameServices.Controllers.Ubiservices.V1
                     clientIp = remoteIp.MapToIPv4().ToString(),
                     clientIpCountry = "US",
                     serverTime = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ"),
-                    rememberMeTicket = (object)null
+                    rememberMeTicket = (object)null,
+                    rememberToken
                 });
             }
             catch (Exception ex)

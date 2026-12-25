@@ -319,6 +319,7 @@ namespace Alcatraz.GameServices.Services
 			{
 				user.LastUpdateTime = DateTime.Now;
 				user.Password = SecurePasswordHasher.Hash($"{user.Id}-{newPassword}");
+				_dbContext.RememberedLogins.RemoveRange(_dbContext.RememberedLogins.Where(x => x.UserId == user.Id));
 				_dbContext.SaveChanges();
 			}
 			catch
@@ -340,6 +341,7 @@ namespace Alcatraz.GameServices.Services
 			{
 				user.LastUpdateTime = DateTime.Now;
 				user.Password = SecurePasswordHasher.Hash($"{user.Id}-{_appSettings.DefaultResetPassword}");
+				_dbContext.RememberedLogins.RemoveRange(_dbContext.RememberedLogins.Where(x => x.UserId == user.Id));
 				_dbContext.SaveChanges();
 			}
 			catch

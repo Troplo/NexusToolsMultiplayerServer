@@ -99,6 +99,7 @@ namespace Alcatraz.Context
 
 		public DbSet<SessionToken> SessionTokens { get; set; }
 		public DbSet<LoginPin> LoginPins { get; set; }
+		public DbSet<RememberedLogin> RememberedLogins { get; set; }
 	}
 
 	public class ContextAwareMigrationsAssembly : MigrationsAssembly

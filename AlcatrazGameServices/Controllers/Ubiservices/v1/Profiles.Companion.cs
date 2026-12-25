@@ -14,18 +14,35 @@ namespace Alcatraz.GameServices.Controllers.Ubiservices.V1
     // The parts of the profile service only ctOS Mobile uses.
     public partial class ProfilesController
     {
-        // The app signs in with "Basic <email:password>". Gives back the Authorization of a new ticket, or null.
-        private async Task<string> SignInWithPassword(string authorization)
+        // The app signs in with "Basic <email:password>". Gives back the Authorization of a new ticket, or null, and a
+        // token to remember the login by when the app asked for one.
+        private async Task<(string Authorization, string RememberToken)> SignInWithPassword(string authorization)
         {
             var decoded = new byte[authorization.Length];
-            if (!Convert.TryFromBase64String(authorization["Basic ".Length..].Trim(), decoded, out int length)) return null;
+            if (!Convert.TryFromBase64String(authorization["Basic ".Length..].Trim(), decoded, out int length)) return default;
             var parts = Encoding.UTF8.GetString(decoded, 0, length).Split(':', 2);
-            if (parts.Length != 2) return null;
+            if (parts.Length != 2) return default;
 
             var user = userService.Authenticate(new AuthenticateRequest { Email = parts[0].Trim(), Password = parts[1] });
-            if (user == null) return null;
+            if (user == null) return default;
 
-            var ticket = new SessionToken { Id = Guid.NewGuid().ToString(), UserId = user.Id, CreatedAt = DateTime.UtcNow };
+            var rememberToken = Request.Headers.ContainsKey(RememberedLogins.Header) ? await RememberedLogins.CreateAsync(dbContext, user.Id) : null;
+            return (await CreateTicket(user.Id), rememberToken);
+        }
+
+        private async Task<(string Authorization, string RememberToken)> SignInRemembered(string authorization)
+        {
+            var token = authorization[RememberedLogins.Scheme.Length..].Trim();
+            var login = await RememberedLogins.FindAsync(dbContext, token);
+            if (login == null) return default;
+
+            login.LastUsedAt = DateTime.UtcNow;
+            return (await CreateTicket(login.UserId), token);
+        }
+
+        private async Task<string> CreateTicket(uint userId)
+        {
+            var ticket = new SessionToken { Id = Guid.NewGuid().ToString(), UserId = userId, CreatedAt = DateTime.UtcNow };
             dbContext.SessionTokens.Add(ticket);
             await dbContext.SaveChangesAsync();
             return $"Ubi_v1 t={ticket.Id}";

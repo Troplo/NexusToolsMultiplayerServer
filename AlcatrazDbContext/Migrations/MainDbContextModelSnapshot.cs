@@ -137,6 +137,28 @@ namespace Alcatraz.Context.Migrations
                     b.ToTable("PlayerStatisticBoardValues");
                 });
 
+            modelBuilder.Entity("Alcatraz.Context.Entities.RememberedLogin", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasColumnType("varchar(36)");
+
+                    b.Property<DateTime>("LastUsedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("SecretHash")
+                        .IsRequired()
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<uint>("UserId")
+                        .HasColumnType("int unsigned");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("RememberedLogins");
+                });
+
             modelBuilder.Entity("Alcatraz.Context.Entities.SessionToken", b =>
                 {
                     b.Property<string>("Id")
@@ -259,6 +281,17 @@ namespace Alcatraz.Context.Migrations
                         .IsRequired();
 
                     b.Navigation("PlayerBoard");
+                });
+
+            modelBuilder.Entity("Alcatraz.Context.Entities.RememberedLogin", b =>
+                {
+                    b.HasOne("Alcatraz.Context.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("Alcatraz.Context.Entities.SessionToken", b =>
