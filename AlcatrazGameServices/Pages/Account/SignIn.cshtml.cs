@@ -57,7 +57,7 @@ namespace Alcatraz.GameServices.Pages.Account
 				else
 					ErrorMessage = "Username or Password is invalid";
 
-				return RedirectToPage(ReturnUrl ?? PageConstants.AccountManageUrl);
+				return Url.IsLocalUrl(ReturnUrl) ? LocalRedirect(ReturnUrl) : RedirectToPage(PageConstants.AccountManageUrl);
 			}
 
 			ErrorMessage = "Username or Password is invalid";

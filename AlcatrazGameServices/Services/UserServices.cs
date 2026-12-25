@@ -134,7 +134,8 @@ namespace Alcatraz.GameServices.Services
 					Email = x.Email,
 					RewardFlags = x.RewardFlags,
 					IsGuest = x.GuestKeyHash != null,
-					NotorietyPoints = x.NotorietyPoints
+					NotorietyPoints = x.NotorietyPoints,
+					IsAdmin = x.IsAdmin
 				})
 				.FirstOrDefault(x => x.Guid == id);
 		}
@@ -243,6 +244,9 @@ namespace Alcatraz.GameServices.Services
 
 			if (user == null)
 				return new ResultModel(TNTMPErrorCode.USER_UserNotFound, "User with that Id was not found");
+
+			if (string.IsNullOrWhiteSpace(model.Email) || string.IsNullOrWhiteSpace(model.PlayerNickName))
+				return new ResultModel(TNTMPErrorCode.GenericValidationError, "Login and nickname can't be empty");
 
 			if (user.GuestKeyHash != null)
 				return new ResultModel(TNTMPErrorCode.SERVER_Unauthorized, "Upgrade the guest account before editing it");

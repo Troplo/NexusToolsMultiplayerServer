@@ -98,18 +98,20 @@ namespace Alcatraz.GameServices.Pages.Account
 				return Page();
 			}
 
+			if (!string.IsNullOrEmpty(NewPassword) && NewPasswordRetype != NewPassword)
+			{
+				PasswordErrorMessage = "Password mismatch";
+				CurrentUserName = HttpContext.User.Identity.Name;
+				return Page();
+			}
+
 			EditModel.Id = CurrentUser.Id;
+			EditModel.Guid = CurrentUser.Guid; // Update looks the account up by it
 			var result = _userService.Update(EditModel);
 			if (result.Success)
 			{
 				if (!string.IsNullOrEmpty(NewPassword))
 				{
-					if (NewPasswordRetype != NewPassword)
-					{
-						PasswordErrorMessage = "Password mismatch";
-						return Page();
-					}
-
 					_userService.ChangePassword(CurrentUser.Guid, NewPassword);
 				}
 				PasswordErrorMessage = "";
