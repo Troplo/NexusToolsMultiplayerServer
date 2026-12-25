@@ -12,6 +12,12 @@ namespace Alcatraz.Context.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
+            // The rest works on both, but SQLite only numbers INTEGER keys and has no ascii_general_ci.
+            bool sqlite = ActiveProvider == "Microsoft.EntityFrameworkCore.Sqlite";
+            string uintKey = sqlite ? "INTEGER" : "int unsigned";
+            string intKey = sqlite ? "INTEGER" : "int";
+            string guidCollation = sqlite ? null : "ascii_general_ci";
+
             migrationBuilder.AlterDatabase()
                 .Annotation("MySql:CharSet", "utf8mb4");
 
@@ -19,8 +25,9 @@ namespace Alcatraz.Context.Migrations
                 name: "PlayerStatisticBoards",
                 columns: table => new
                 {
-                    Id = table.Column<uint>(type: "int unsigned", nullable: false)
-                        .Annotation("MySql:ValueGenerationStrategy", MySqlValueGenerationStrategy.IdentityColumn),
+                    Id = table.Column<uint>(type: uintKey, nullable: false)
+                        .Annotation("MySql:ValueGenerationStrategy", MySqlValueGenerationStrategy.IdentityColumn)
+                        .Annotation("Sqlite:Autoincrement", true),
                     PlayerId = table.Column<uint>(type: "int unsigned", nullable: false),
                     BoardId = table.Column<int>(type: "int", nullable: false),
                     Rank = table.Column<int>(type: "int", nullable: false),
@@ -37,11 +44,12 @@ namespace Alcatraz.Context.Migrations
                 name: "Users",
                 columns: table => new
                 {
-                    Id = table.Column<uint>(type: "int unsigned", nullable: false)
-                        .Annotation("MySql:ValueGenerationStrategy", MySqlValueGenerationStrategy.IdentityColumn),
+                    Id = table.Column<uint>(type: uintKey, nullable: false)
+                        .Annotation("MySql:ValueGenerationStrategy", MySqlValueGenerationStrategy.IdentityColumn)
+                        .Annotation("Sqlite:Autoincrement", true),
                     Email = table.Column<string>(type: "longtext", nullable: true)
                         .Annotation("MySql:CharSet", "utf8mb4"),
-                    Guid = table.Column<Guid>(type: "char(36)", nullable: false, collation: "ascii_general_ci"),
+                    Guid = table.Column<Guid>(type: "char(36)", nullable: false, collation: guidCollation),
                     PlayerNickName = table.Column<string>(type: "longtext", nullable: true)
                         .Annotation("MySql:CharSet", "utf8mb4"),
                     Password = table.Column<string>(type: "longtext", nullable: true)
@@ -58,8 +66,9 @@ namespace Alcatraz.Context.Migrations
                 name: "PlayerStatisticBoardValues",
                 columns: table => new
                 {
-                    Id = table.Column<int>(type: "int", nullable: false)
-                        .Annotation("MySql:ValueGenerationStrategy", MySqlValueGenerationStrategy.IdentityColumn),
+                    Id = table.Column<int>(type: intKey, nullable: false)
+                        .Annotation("MySql:ValueGenerationStrategy", MySqlValueGenerationStrategy.IdentityColumn)
+                        .Annotation("Sqlite:Autoincrement", true),
                     PlayerBoardId = table.Column<uint>(type: "int unsigned", nullable: false),
                     PropertyId = table.Column<int>(type: "int", nullable: false),
                     ValueJSON = table.Column<string>(type: "longtext", nullable: true)
