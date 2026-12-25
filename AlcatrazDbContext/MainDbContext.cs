@@ -77,6 +77,11 @@ namespace Alcatraz.Context
 			samples.HasIndex(s => new { s.Board, s.RecordedAt, s.PlayerId });
 			samples.HasOne<User>().WithMany().HasForeignKey(s => s.PlayerId);
 
+			var progress = builder.Entity<CompanionProgress>();
+			progress.HasKey(p => p.PlayerId);
+			progress.Property(p => p.DataJSON).IsRequired();
+			progress.HasOne<User>().WithOne().HasForeignKey<CompanionProgress>(p => p.PlayerId);
+
 			base.OnModelCreating(builder);
 		}
 
@@ -86,6 +91,7 @@ namespace Alcatraz.Context
 		// USERS
 		public DbSet<LeaderboardSample> LeaderboardSamples { get; set; }
 		public DbSet<User> Users { get; set; }
+		public DbSet<CompanionProgress> CompanionProgress { get; set; }
 		public DbSet<UserRelationship> UserRelationships { get; set; }
 
 		public DbSet<PlayerStatisticsBoard> PlayerStatisticBoards { get; set; }
@@ -93,6 +99,7 @@ namespace Alcatraz.Context
 
 		public DbSet<SessionToken> SessionTokens { get; set; }
 		public DbSet<LoginPin> LoginPins { get; set; }
+		public DbSet<RememberedLogin> RememberedLogins { get; set; }
 	}
 
 	public class ContextAwareMigrationsAssembly : MigrationsAssembly

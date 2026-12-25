@@ -60,7 +60,7 @@ namespace DSFServices.Services
 	{
 		private static readonly List<MatchMakingRequest> MatchmakingQueue = new List<MatchMakingRequest>();
 		private static readonly List<PendingMatch> PendingMatches = new List<PendingMatch>();
-		internal static readonly object SessionLock = new object();
+		public static readonly object SessionLock = new object();
 		
 		private static ulong CombineHighLow(uint high, uint low)
 		{
@@ -68,6 +68,10 @@ namespace DSFServices.Services
 			return merged;
 		}
 		
+		// For the ctOS Mobile matchmaking, which runs outside this class.
+		public static List<MatchMakingRequest> QueueSnapshot() { lock (SessionLock) return MatchmakingQueue.ToList(); }
+		public static bool RemoveRequest(MatchMakingRequest request) { lock (SessionLock) return MatchmakingQueue.Remove(request); }
+
 		// Hacking and tailing are invader-vs-target modes: two invaders must never be matched with each other.
 		private static bool IsInvaderMode(int mode) => mode == (int)GameMode.MPHacking || mode == (int)GameMode.MPTailing;
 

@@ -42,6 +42,12 @@ namespace Alcatraz.GameServices
 			services.AddRateLimiter(options =>
 			{
 				options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+				// ctOS Mobile signs in with the password itself; the PC game's ticket sign-ins are not limited.
+				options.AddPolicy("ubi-session", context =>
+					context.Request.Headers.Authorization.ToString().StartsWith("Basic ")
+						? RateLimitPartition.GetFixedWindowLimiter(context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+							_ => new FixedWindowRateLimiterOptions { PermitLimit = 20, Window = System.TimeSpan.FromMinutes(5) })
+						: RateLimitPartition.GetNoLimiter("ticket"));
 				options.AddPolicy("guest", context => RateLimitPartition.GetFixedWindowLimiter(
 					context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
 					_ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = System.TimeSpan.FromMinutes(10) }));
@@ -127,6 +133,10 @@ namespace Alcatraz.GameServices
 			app.UseRouting();
 			app.UseRateLimiter();
 			app.UseMiddleware<ApiVersionMiddleware>();
+
+			// ctOS Mobile presence
+			app.UseWebSockets();
+			app.UseMiddleware<Companion.CompanionSocketMiddleware>();
 
 			app.UseAuthentication();
 			app.UseAuthorization();

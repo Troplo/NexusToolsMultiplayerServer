@@ -19,6 +19,20 @@ namespace Alcatraz.Context.Migrations
                 .HasAnnotation("ProductVersion", "8.0.1")
                 .HasAnnotation("Relational:MaxIdentifierLength", 64);
 
+            modelBuilder.Entity("Alcatraz.Context.Entities.CompanionProgress", b =>
+                {
+                    b.Property<uint>("PlayerId")
+                        .HasColumnType("int unsigned");
+
+                    b.Property<string>("DataJSON")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.HasKey("PlayerId");
+
+                    b.ToTable("CompanionProgress");
+                });
+
             modelBuilder.Entity("Alcatraz.Context.Entities.LeaderboardSample", b =>
                 {
                     b.Property<uint>("PlayerId")
@@ -123,6 +137,28 @@ namespace Alcatraz.Context.Migrations
                     b.ToTable("PlayerStatisticBoardValues");
                 });
 
+            modelBuilder.Entity("Alcatraz.Context.Entities.RememberedLogin", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasColumnType("varchar(36)");
+
+                    b.Property<DateTime>("LastUsedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("SecretHash")
+                        .IsRequired()
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<uint>("UserId")
+                        .HasColumnType("int unsigned");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("RememberedLogins");
+                });
+
             modelBuilder.Entity("Alcatraz.Context.Entities.SessionToken", b =>
                 {
                     b.Property<string>("Id")
@@ -207,6 +243,15 @@ namespace Alcatraz.Context.Migrations
                     b.ToTable("UserRelationships");
                 });
 
+            modelBuilder.Entity("Alcatraz.Context.Entities.CompanionProgress", b =>
+                {
+                    b.HasOne("Alcatraz.Context.Entities.User", null)
+                        .WithOne()
+                        .HasForeignKey("Alcatraz.Context.Entities.CompanionProgress", "PlayerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Alcatraz.Context.Entities.LeaderboardSample", b =>
                 {
                     b.HasOne("Alcatraz.Context.Entities.User", null)
@@ -236,6 +281,17 @@ namespace Alcatraz.Context.Migrations
                         .IsRequired();
 
                     b.Navigation("PlayerBoard");
+                });
+
+            modelBuilder.Entity("Alcatraz.Context.Entities.RememberedLogin", b =>
+                {
+                    b.HasOne("Alcatraz.Context.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("Alcatraz.Context.Entities.SessionToken", b =>

@@ -7,13 +7,15 @@ using Alcatraz.GameServices.Services;
 using DSFServices.Services;
 using Microsoft.EntityFrameworkCore;
 using System.Text.Json;
+using Microsoft.AspNetCore.RateLimiting;
 using Alcatraz.DTO.Models;
+using Alcatraz.GameServices.Companion;
 
 namespace Alcatraz.GameServices.Controllers.Ubiservices.V1
 {
     [ApiController]
     [Route("v{version}/profiles")]
-    public class ProfilesController(IUserService userService, MainDbContext dbContext) : ControllerBase
+    public partial class ProfilesController(IUserService userService, MainDbContext dbContext) : ControllerBase
     {
         [HttpGet("{id}/club/rewards")]
         public IActionResult GetClubRewards(string id)
@@ -25,8 +27,13 @@ namespace Alcatraz.GameServices.Controllers.Ubiservices.V1
         }
 
         [HttpGet("")]
-        public async Task<IActionResult> GetProfile([FromQuery] string profileId = null)
+        public async Task<IActionResult> GetProfile([FromQuery] string profileId = null, [FromQuery] string userId = null,
+            [FromQuery] string idOnPlatform = null, [FromQuery] string nameOnPlatform = null)
         {
+            // ctOS Mobile also asks by user id (the same thing here) and by name.
+            profileId ??= userId ?? idOnPlatform;
+            if (profileId == null && nameOnPlatform != null) return await GetProfilesByName(nameOnPlatform);
+
             var requested = new System.Collections.Generic.Dictionary<Guid, string>();
             foreach (var value in (profileId ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
             {
@@ -248,10 +255,23 @@ namespace Alcatraz.GameServices.Controllers.Ubiservices.V1
         }
 
         [HttpPost("sessions")]
+        [EnableRateLimiting("ubi-session")]
         public async Task<IActionResult> CreateSession([FromHeader(Name = "Authorization")] string authorization)
         {
             try
             {
+                string rememberToken = null;
+                if (authorization?.StartsWith("Basic ") == true)
+                {
+                    (authorization, rememberToken) = await SignInWithPassword(authorization);
+                    if (authorization == null) return InvalidCredentials();
+                }
+                else if (authorization?.StartsWith(RememberedLogins.Scheme) == true)
+                {
+                    (authorization, rememberToken) = await SignInRemembered(authorization);
+                    if (authorization == null) return InvalidCredentials();
+                }
+
                 if (string.IsNullOrEmpty(authorization) || !authorization.Contains("t="))
                 {
                     return BadRequest();
@@ -294,7 +314,8 @@ namespace Alcatraz.GameServices.Controllers.Ubiservices.V1
                     clientIp = remoteIp.MapToIPv4().ToString(),
                     clientIpCountry = "US",
                     serverTime = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ"),
-                    rememberMeTicket = (object)null
+                    rememberMeTicket = (object)null,
+                    rememberToken
                 });
             }
             catch (Exception ex)

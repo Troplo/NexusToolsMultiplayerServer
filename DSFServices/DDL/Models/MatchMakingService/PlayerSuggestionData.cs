@@ -38,6 +38,8 @@ public class PlayerSuggestionData
     public int nat_type { get; set; }
     public int game_mode { get; set; }
     public uint roles_bitmask { get; set; }
+    // Set while the PC player offers a ctOS Mobile challenge.
+    public bool companion_high_priority { get; set; }
     public uint game_version { get; set; }
     public int notoriety { get; set; }
     public int bounty_level { get; set; }

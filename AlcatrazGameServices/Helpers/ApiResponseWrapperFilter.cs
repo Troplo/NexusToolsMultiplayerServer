@@ -10,6 +10,13 @@ namespace Alcatraz.GameServices.Helpers
     {
         public async Task OnResultExecutionAsync(ResultExecutingContext context, ResultExecutionDelegate next)
         {
+            // The ctOS Mobile endpoints have no version in their path and keep Ubisoft's own JSON.
+            if (!context.HttpContext.Request.Path.StartsWithSegments("/api"))
+            {
+                await next();
+                return;
+            }
+
             if (context.HttpContext.Items.TryGetValue("ApiVersion", out var versionObj) && versionObj is int version)
             {
                 // Initial release and ubiservices
